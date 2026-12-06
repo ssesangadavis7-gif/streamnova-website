@@ -1,8 +1,9 @@
-# StreamNova Website
+# StreamNova
 
-Responsive React + Vite sports discovery and streaming interface.
+Responsive React + Vite sports information and authorised-stream player, deployed as a Cloudflare Worker with static assets.
 
-## Run locally
+## Local development
+
 Requires Node.js 20.19+ and npm.
 
 ```bash
@@ -10,22 +11,33 @@ npm install
 npm run dev
 ```
 
-## Build
+## Production build
 
 ```bash
 npm run build
-npm run preview
+npx wrangler deploy
 ```
 
-## Features
-- Football, basketball, tennis, cricket, motorsport, rugby and athletics sections.
-- Demonstration fixtures, category filtering and search.
-- Channel browsing, highlights, saved list and playlist import interface.
-- HLS and DASH player shell for sources you own or are authorised to distribute.
-- Data Saver preference, responsive layout and installable web app shell.
+## Current features
 
-## Content rights
-Fixtures and channels are demo placeholders. No real broadcasts, IPTV credentials or sports-data feed are included. Only connect content you own or are authorised to distribute.
+- Real sports event schedule data from TheSportsDB's public v1 Schedule Day endpoint.
+- Sport and date filters, team/competition search, event status, and scores when the provider returns them.
+- Refreshes event information periodically; availability and coverage depend on TheSportsDB.
+- Saved events stored in the browser.
+- Import a user's own M3U/M3U8 playlist and play compatible HLS streams in the browser.
+- Data Saver playback buffer settings.
+- Responsive layout and installable web app shell.
 
-## Deployment
-The GitHub Actions workflow builds the Vite project and deploys `dist` to GitHub Pages. The repository is private; GitHub Pages availability depends on the account plan and repository settings.
+## Data limitations
+
+The free TheSportsDB API provides event schedules, but does not provide the Premium two-minute live-score feed or Premium video highlights. StreamNova therefore does not invent live scores, fixtures, TV channels, or highlights. Missing provider data is shown as unavailable.
+
+## Broadcast rights
+
+No broadcast streams or third-party IPTV lists are bundled. A user may connect only streams they own or are authorised to access. Public match schedules do not grant rights to retransmit a sports broadcast. StreamNova must obtain distribution rights from the relevant rights holders before offering official live matches.
+
+## API
+
+- `GET /api/health` — service status.
+- `GET /api/events?date=YYYY-MM-DD&sport=All` — real event data for the selected date and sport.
+- Supported UI sport filters: Football, Basketball, Tennis, Cricket, Motorsport, Rugby, Athletics. The provider may not return events for every sport/date.
