@@ -1,0 +1,11 @@
+{
+  "name": "StreamNova",
+  "short_name": "StreamNova",
+  "description": "Sports, channels and highlights in one destination.",
+  "start_url": "/streamnova-website/",
+  "scope": "/streamnova-website/",
+  "display": "standalone",
+  "background_color": "#080a14",
+  "theme_color": "#080a14",
+  "icons": [{ "src": "streamnova-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
