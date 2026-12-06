@@ -120,7 +120,7 @@ export default function App() {
       <section className="content">
         <div className="eyebrow">GLOBAL SPORTS INFORMATION</div>
         <h1>{tab==='Home'?'Every game. One destination.':tab}</h1>
-        <p className="sub">Real event schedules and available match results, supplied by TheSportsDB.</p>
+        <p className="sub">Sports schedules and results supplied by TheSportsDB. Data refreshes when you select a date or press refresh.</p>
         {tab==='Home'&&<div className="hero"><div><small>SPORTS DATA, UPDATED FROM THE PROVIDER</small><h2>Follow every<br/><em>moment.</em></h2><p>Browse actual scheduled events across the sports supported by our data provider.</p><button onClick={()=>setTab('Sports')}>Browse sports ↗</button></div><div className="orb">SN</div></div>}
         {(tab==='Home'||tab==='Sports'||tab==='Scores')&&<>
           <div className="section-head filters"><h2>{tab==='Scores'?'Match results & scores':'Sports events'}</h2><div className="filter-controls"><input aria-label="Choose date" type="date" value={date} onChange={e=>setDate(e.target.value)}/><select value={sport} onChange={e=>setSport(e.target.value)}>{SPORTS.map(s=><option key={s}>{s}</option>)}</select><button onClick={loadEvents}>Refresh</button></div></div>
