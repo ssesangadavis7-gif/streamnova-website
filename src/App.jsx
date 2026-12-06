@@ -1,7 +1,157 @@
-import {useEffect,useState} from 'react';
-const BASE=import.meta.env.BASE_URL;
-const sports=[['⚽','Football'],['🏀','Basketball'],['🎾','Tennis'],['🏏','Cricket'],['🏎️','Motorsport'],['🏉','Rugby'],['🏅','Athletics']];
-const matches=[['Football','North City','Coastal United','19:30'],['Basketball','Metro Lions','Harbour Giants','20:00'],['Tennis','Player One','Player Two','21:15'],['Cricket','Eastern XI','Western XI','16:00'],['Motorsport','Race Weekend','Qualifying','14:30'],['Rugby','United RFC','City RFC','18:00']];
-const channels=[['N1','Nova Sports 1','Football'],['NA','Nova Arena','Multi-sport'],['CS','Court Side','Basketball'],['T1','Track One','Motorsport']];
-export default function App(){const [tab,setTab]=useState('Home'),[filter,setFilter]=useState('All'),[query,setQuery]=useState(''),[saved,setSaved]=useState(()=>JSON.parse(localStorage.getItem('sn-saved')||'[]')),[saver,setSaver]=useState(false),[player,setPlayer]=useState(null),[url,setUrl]=useState(''),[toast,setToast]=useState('');useEffect(()=>{localStorage.setItem('sn-saved',JSON.stringify(saved))},[saved]);useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),2500);return()=>clearTimeout(t)},[toast]);const toggle=(id)=>setSaved(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);const nav=['Home','Sports','Live TV','Highlights','Playlists','My List','Help'];const list=matches.filter(m=>(filter==='All'||m[0]===filter)&&m.join(' ').toLowerCase().includes(query.toLowerCase()));return <div className='shell'><aside className='sidebar'><div className='brand'><img src={BASE+'streamnova-mark.svg'}/> <b>Stream<span>Nova</span></b></div><small>DISCOVER</small>{nav.map(n=><button className={tab===n?'active':''} onClick={()=>setTab(n)} key={n}>{n}</button>)}<div className='saver' onClick={()=>setSaver(!saver)}><b>Data Saver</b><span>{saver?'ON':'OFF'} · lower data use</span></div></aside><main><header><button className='mobile' onClick={()=>setTab('Home')}>☰</button><span>StreamNova / <b>{tab}</b></span><input placeholder='Search sports or teams' value={query} onChange={e=>setQuery(e.target.value)}/><button onClick={()=>setToast('You are all caught up.')}>♧</button></header><section className='content'><div className='eyebrow'>YOUR SPORTS UNIVERSE</div><h1>{tab==='Home'?'Every game. One destination.':tab}</h1><p className='sub'>Discover sports, channels and match-day moments from around the world.</p>{tab==='Home'&&<><div className='hero'><div><small>THE WORLD OF SPORT, IN ONE PLACE</small><h2>Feel every<br/><em>moment.</em></h2><p>Follow the action across your favourite sports. One destination, endless energy.</p><button onClick={()=>setTab('Sports')}>Explore sports ↗</button></div><div className='orb'>✦</div></div><div className='ad'>✧　<b>Space for a sponsor</b><span>StreamNova is free to explore, supported by advertising.</span><label>SPONSORED</label></div></>}{(tab==='Home'||tab==='Sports')&&<><h2 className='section-title'>Explore sports</h2><div className='sports'>{sports.map(([icon,name])=><button onClick={()=>{setFilter(name);setTab('Sports')}}><strong>{icon}</strong><b>{name}</b></button>)}</div><div className='section-head'><h2>Featured events</h2><select value={filter} onChange={e=>setFilter(e.target.value)}><option>All</option>{sports.map(s=><option>{s[1]}</option>)}</select></div><div className='cards'>{list.map((m,i)=><article><div className='art'>{sports.find(s=>s[1]===m[0])?.[0]}<small>DEMO</small></div><div className='cardbody'><small>{m[0]} · SAMPLE FIXTURE</small><h3>{m[1]} <i>VS</i> {m[2]}</h3><p>{m[3]} · sample time</p><button onClick={()=>toggle(m.join('-'))}>{saved.includes(m.join('-'))?'♥ Saved':'♡ Save'}</button><button onClick={()=>setPlayer(m[1]+' vs '+m[2])}>Details ↗</button></div></article>)}</div><p className='note'>Fixtures are demonstrations, not real live scores or broadcasts.</p></>}{tab==='Live TV'&&<><h2 className='section-title'>Sports channels</h2><div className='channels'>{channels.map(c=><article><strong>{c[0]}</strong><div><b>{c[1]}</b><small>{c[2]}</small></div><button onClick={()=>setPlayer(c[1])}>▶</button></article>)}</div><p className='note'>Demo channels only. Actual broadcasts require authorised sources.</p></>}{tab==='Highlights'&&<div className='cards'>{['The final minutes','A moment of brilliance','The winning play'].map((n,i)=><article className='clip'><div className='art'>{['⚽','🎾','🏀'][i]}</div><div className='cardbody'><small>DEMO CLIP</small><h3>{n}</h3><p>Sample highlight · 03:20</p></div></article>)}</div>}{tab==='Playlists'&&<Playlist onImport={setToast}/ >}{tab==='My List'&&<div className='channels'>{saved.map(x=><article><b>{x}</b><button onClick={()=>toggle(x)}>Remove</button></article>)}</div>}{tab==='Help'&&<div className='help'><h2>Help & support</h2><p>For playback, check your source address, connection and provider permissions. Never share private playlist credentials.</p></div>}<footer>© {new Date().getFullYear()} StreamNova · A new way to follow the game. <span>Demo content · authorised sources only</span></footer></section></main>{player&&<div className='overlay'><section className='modal'><button className='close' onClick={()=>setPlayer(null)}>×</button><h2>{player}</h2><video controls playsInline/><p>Connect a video source you own or are authorised to stream.</p><form onSubmit={e=>{e.preventDefault();setToast('Source URL saved for this session.');setPlayer(null)}}><input type='url' value={url} onChange={e=>setUrl(e.target.value)} placeholder='Authorised HLS or MPD stream URL' required/><button>Connect</button></form></section></div>}{toast&&<div className='toast'>{toast}</div>}</div>}
-function Playlist({onImport}){const [file,setFile]=useState(null);return <div className='help'><h2>Import an authorised M3U playlist</h2><p>Choose a local M3U/M3U8 file containing media sources you are allowed to use.</p><input type='file' accept='.m3u,.m3u8,.txt' onChange={e=>setFile(e.target.files?.[0]||null)}/><button onClick={()=>onImport(file?'Playlist selected: '+file.name:'Choose a playlist first')}>Import playlist</button></div>}
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Hls from 'hls.js';
+
+const SPORTS = ['All', 'Football', 'Basketball', 'Tennis', 'Cricket', 'Motorsport', 'Rugby', 'Athletics'];
+const SPORT_MARKS = { Football: 'FOOTBALL', Basketball: 'BASKETBALL', Tennis: 'TENNIS', Cricket: 'CRICKET', Motorsport: 'MOTORSPORT', Rugby: 'RUGBY', Athletics: 'ATHLETICS' };
+const localToday = () => {
+  const d = new Date();
+  return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+};
+const formatTime = event => {
+  const stamp = event.timestamp ? new Date(event.timestamp) : new Date(event.date + 'T' + (event.time || '00:00:00'));
+  return Number.isNaN(stamp.getTime()) ? 'Time not supplied' : stamp.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+};
+const scoreExists = event => event.homeScore !== null && event.awayScore !== null && event.homeScore !== '' && event.awayScore !== '';
+
+export default function App() {
+  const [tab,setTab] = useState('Home');
+  const [sport,setSport] = useState('All');
+  const [date,setDate] = useState(localToday);
+  const [events,setEvents] = useState([]);
+  const [sportResults,setSportResults] = useState([]);
+  const [failedSports,setFailedSports] = useState([]);
+  const [loading,setLoading] = useState(false);
+  const [error,setError] = useState('');
+  const [updatedAt,setUpdatedAt] = useState('');
+  const [query,setQuery] = useState('');
+  const [saved,setSaved] = useState(()=>{try{return JSON.parse(localStorage.getItem('sn-saved')||'[]')}catch{return[]}});
+  const [saver,setSaver] = useState(()=>localStorage.getItem('sn-data-saver')==='true');
+  const [playlist,setPlaylist] = useState([]);
+  const [playlistName,setPlaylistName] = useState('');
+  const [selected,setSelected] = useState(null);
+  const [toast,setToast] = useState('');
+  const videoRef = useRef(null);
+  const hlsRef = useRef(null);
+  const [isPlaying,setIsPlaying] = useState(false);
+
+  useEffect(()=>{localStorage.setItem('sn-saved',JSON.stringify(saved))},[saved]);
+  useEffect(()=>{localStorage.setItem('sn-data-saver',String(saver))},[saver]);
+  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3200);return()=>clearTimeout(t)},[toast]);
+
+  const loadEvents = useCallback(async()=>{
+    setLoading(true);setError('');
+    try {
+      const params = new URLSearchParams({date,sport});
+      const response = await fetch('/api/events?'+params.toString(),{headers:{accept:'application/json'}});
+      const data = await response.json();
+      if(!response.ok) throw new Error(data.error || 'Sports data is temporarily unavailable.');
+      setEvents(Array.isArray(data.events)?data.events:[]);
+      setSportResults(data.sportResults||[]);
+      setFailedSports(data.failedSports||[]);
+      setUpdatedAt(data.updatedAt||new Date().toISOString());
+    } catch(e) {
+      setEvents([]);setSportResults([]);setFailedSports([]);
+      setError(e.message || 'Could not load sports data. Please try again.');
+    } finally { setLoading(false); }
+  },[date,sport]);
+
+  useEffect(()=>{loadEvents()},[loadEvents]);
+  useEffect(()=>{
+    const id=setInterval(()=>loadEvents(),120000);
+    return ()=>clearInterval(id);
+  },[loadEvents]);
+
+  const visibleEvents = useMemo(()=>events.filter(e=>([e.eventName,e.homeTeam,e.awayTeam,e.league,e.sport].join(' ').toLowerCase().includes(query.toLowerCase()))),[events,query]);
+  const nav=['Home','Sports','Scores','Live TV','My List','Help'];
+  const toggleSaved = id => setSaved(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
+
+  function importPlaylist(file) {
+    if(!file)return;
+    const reader=new FileReader();
+    reader.onload=()=>{
+      const lines=String(reader.result||'').split(/\r?\n/);
+      const channels=[];let current={name:'',logo:'',group:''};
+      for(const raw of lines){
+        const line=raw.trim();
+        if(line.startsWith('#EXTINF:')){
+          const comma=line.lastIndexOf(',');
+          current={name:comma>=0?line.slice(comma+1).trim():'Unnamed channel',logo:(line.match(/tvg-logo="([^"]*)"/i)||[])[1]||'',group:(line.match(/group-title="([^"]*)"/i)||[])[1]||'General'};
+        } else if(line && !line.startsWith('#') && /^https?:\/\//i.test(line)){
+          channels.push({...current,url:line,id:line+'-'+channels.length});current={name:'',logo:'',group:''};
+        }
+      }
+      setPlaylist(channels);setPlaylistName(file.name);
+      setToast(channels.length+' channels imported from your playlist.');
+      setTab('Live TV');
+    };
+    reader.onerror=()=>setToast('Could not read that playlist file.');
+    reader.readAsText(file);
+  }
+
+  function playChannel(channel) {
+    setSelected(channel);setIsPlaying(false);
+    setTimeout(()=>{
+      const video=videoRef.current;if(!video)return;
+      if(hlsRef.current){hlsRef.current.destroy();hlsRef.current=null;}
+      if(Hls.isSupported()){
+        const hls=new Hls({capLevelToPlayerSize:true, maxBufferLength:saver?12:30, maxMaxBufferLength:saver?24:60, startLevel:saver?0:-1});
+        hlsRef.current=hls;hls.loadSource(channel.url);hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().then(()=>setIsPlaying(true)).catch(()=>{}));
+        hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)setToast('Playback failed. Check that the source is active and permits browser playback.');});
+      } else if(video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src=channel.url;video.play().then(()=>setIsPlaying(true)).catch(()=>{});
+      } else {
+        video.src=channel.url;video.play().then(()=>setIsPlaying(true)).catch(()=>setToast('This browser cannot play this stream format.'));
+      }
+    },0);
+  }
+  function closePlayer(){if(hlsRef.current){hlsRef.current.destroy();hlsRef.current=null;}if(videoRef.current){videoRef.current.pause();videoRef.current.removeAttribute('src');videoRef.current.load();}setSelected(null);setIsPlaying(false);}
+  useEffect(()=>()=>{if(hlsRef.current)hlsRef.current.destroy()},[]);
+
+  return <div className="shell">
+    <aside className="sidebar">
+      <div className="brand"><img src="/streamnova-mark.svg" alt=""/><b>Stream<span>Nova</span></b></div>
+      <small>YOUR SPORTS HUB</small>
+      {nav.map(n=><button key={n} className={tab===n?'active':''} onClick={()=>setTab(n)}>{n}</button>)}
+      <div className="saver" role="button" tabIndex="0" onClick={()=>setSaver(v=>!v)} onKeyDown={e=>e.key==='Enter'&&setSaver(v=>!v)}><b>Data Saver</b><span>{saver?'ON':'OFF'} · {saver?'reduced buffering':'standard playback'}</span></div>
+    </aside>
+    <main>
+      <header><button className="mobile" onClick={()=>setTab('Home')}>☰</button><span>StreamNova / <b>{tab}</b></span><input aria-label="Search" placeholder="Search teams, leagues or sports" value={query} onChange={e=>setQuery(e.target.value)}/><button onClick={loadEvents} aria-label="Refresh data">↻</button></header>
+      <section className="content">
+        <div className="eyebrow">GLOBAL SPORTS INFORMATION</div>
+        <h1>{tab==='Home'?'Every game. One destination.':tab}</h1>
+        <p className="sub">Real event schedules and available match results, supplied by TheSportsDB.</p>
+        {tab==='Home'&&<div className="hero"><div><small>SPORTS DATA, UPDATED FROM THE PROVIDER</small><h2>Follow every<br/><em>moment.</em></h2><p>Browse actual scheduled events across the sports supported by our data provider.</p><button onClick={()=>setTab('Sports')}>Browse sports ↗</button></div><div className="orb">SN</div></div>}
+        {(tab==='Home'||tab==='Sports'||tab==='Scores')&&<>
+          <div className="section-head filters"><h2>{tab==='Scores'?'Match results & scores':'Sports events'}</h2><div className="filter-controls"><input aria-label="Choose date" type="date" value={date} onChange={e=>setDate(e.target.value)}/><select value={sport} onChange={e=>setSport(e.target.value)}>{SPORTS.map(s=><option key={s}>{s}</option>)}</select><button onClick={loadEvents}>Refresh</button></div></div>
+          <div className="sport-pills">{SPORTS.map(s=><button key={s} className={sport===s?'chosen':''} onClick={()=>setSport(s)}>{s}</button>)}</div>
+          <div className="data-meta"><span>{loading?'Updating sports data…':events.length+' events returned'}</span><span>{updatedAt?'Updated '+new Date(updatedAt).toLocaleTimeString():''}</span></div>
+          {error&&<div className="notice error"><b>Sports data unavailable</b><p>{error}</p><button onClick={loadEvents}>Try again</button></div>}
+          {!loading&&!error&&visibleEvents.length===0&&<div className="empty"><h3>No events returned for this selection</h3><p>The data provider has no listed fixtures for this sport and date, or the search has no matches. Try another date or sport.</p></div>}
+          <div className="cards">{visibleEvents.map(event=><EventCard key={event.id||event.eventName} event={event} saved={saved.includes(event.id)} onSave={()=>toggleSaved(event.id)}/>)}</div>
+          {failedSports.length>0&&<p className="note">Data could not be retrieved for: {failedSports.join(', ')}.</p>}
+          <p className="note">Sports data: TheSportsDB. Schedules and coverage depend on provider availability. Scores appear only when supplied.</p>
+        </>}
+        {tab==='Live TV'&&<><div className="section-head"><h2>Your TV playlist</h2></div><div className="help"><h3>Import your M3U / M3U8 playlist</h3><p>Select a playlist from a broadcaster or service you are authorised to access. StreamNova does not include pirated channel lists or built-in broadcasts.</p><input type="file" accept=".m3u,.m3u8,.txt" onChange={e=>importPlaylist(e.target.files?.[0])}/>{playlistName&&<p>Loaded: {playlistName}</p>}</div><div className="channels">{playlist.map(c=><article key={c.id}><div className="channel-logo">{c.logo?<img src={c.logo} alt=""/>:c.name.slice(0,2).toUpperCase()}</div><div className="channel-info"><b>{c.name}</b><small>{c.group}</small></div><button onClick={()=>playChannel(c)}>Play</button></article>)}</div>{playlist.length===0&&<div className="empty"><h3>No playlist imported</h3><p>Your authorised channels will appear here after you import a playlist.</p></div>}</>}
+        {tab==='My List'&&<><h2 className="section-title">Saved events</h2><div className="cards">{events.filter(e=>saved.includes(e.id)).map(e=><EventCard key={e.id} event={e} saved onSave={()=>toggleSaved(e.id)}/>)}</div>{saved.length===0&&<div className="empty"><h3>Your saved list is empty</h3><p>Save an event from the sports schedule to find it here.</p></div>}</>}
+        {tab==='Help'&&<div className="help"><h2>Help & information</h2><p>Match schedules and scores come from TheSportsDB. Data availability varies by sport and event. This website does not include licensed live TV feeds. Import an authorised playlist to play streams you have permission to access.</p><p>For broadcast distribution, StreamNova must obtain permission from the relevant rights holders. A public schedule does not grant video-streaming rights.</p></div>}
+        <footer>© {new Date().getFullYear()} StreamNova <span>Sports data by TheSportsDB · Broadcasts require authorisation</span></footer>
+      </section>
+    </main>
+    {selected&&<div className="overlay"><section className="modal"><button className="close" onClick={closePlayer}>×</button><h2>{selected.name}</h2><video ref={videoRef} controls playsInline autoPlay/><p>{isPlaying?'Playing selected playlist source.':'If playback does not start, the source may be offline, unsupported or restricted by its provider.'}</p><button className="secondary" onClick={closePlayer}>Close player</button></section></div>}
+    {toast&&<div className="toast">{toast}</div>}
+  </div>;
+}
+
+function EventCard({event,saved,onSave}) {
+  const hasScore=scoreExists(event);
+  const live=/live|in progress|1st half|2nd half|quarter|period/i.test(event.status+' '+event.progress);
+  const status=event.status|| (hasScore?'Result available':'Scheduled');
+  return <article className="event-card">
+    <div className="event-top"><span>{event.sport}</span><span className={live?'live-status':'status'}>{status}</span></div>
+    <div className="league">{event.league||'Competition not supplied'}</div>
+    <div className="teams"><div><b>{event.homeTeam||event.eventName||'Event'}</b><strong>{hasScore?event.homeScore:'—'}</strong></div><div><b>{event.awayTeam||''}</b><strong>{hasScore?event.awayScore:'—'}</strong></div></div>
+    <div className="event-foot"><span>{event.date} · {formatTime(event)}</span><button onClick={onSave}>{saved?'♥ Saved':'♡ Save'}</button></div>
+    {event.venue&&<div className="venue">{event.venue}{event.country?' · '+event.country:''}</div>}
+  </article>;
+}
