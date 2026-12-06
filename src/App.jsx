@@ -23,6 +23,8 @@ export default function App() {
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState('');
   const [updatedAt,setUpdatedAt] = useState('');
+  const [liveCount,setLiveCount] = useState(0);
+  const [provider,setProvider] = useState('');
   const [query,setQuery] = useState('');
   const [saved,setSaved] = useState(()=>{try{return JSON.parse(localStorage.getItem('sn-saved')||'[]')}catch{return[]}});
   const [saver,setSaver] = useState(()=>localStorage.getItem('sn-data-saver')==='true');
@@ -49,6 +51,8 @@ export default function App() {
       setSportResults(data.sportResults||[]);
       setFailedSports(data.failedSports||[]);
       setUpdatedAt(data.updatedAt||new Date().toISOString());
+      setLiveCount(Number(data.liveCount)||0);
+      setProvider(data.provider||'Sports data providers');
     } catch(e) {
       setEvents([]);setSportResults([]);setFailedSports([]);
       setError(e.message || 'Could not load sports data. Please try again.');
@@ -56,6 +60,13 @@ export default function App() {
   },[date,sport]);
 
   useEffect(()=>{loadEvents()},[loadEvents]);
+
+  // Refresh today's scoreboard automatically; historical dates stay manual.
+  useEffect(()=>{
+    if(date!==localToday()) return;
+    const timer=setInterval(()=>loadEvents(),60000);
+    return ()=>clearInterval(timer);
+  },[date,loadEvents]);
   const visibleEvents = useMemo(()=>events.filter(e=>([e.eventName,e.homeTeam,e.awayTeam,e.league,e.sport].join(' ').toLowerCase().includes(query.toLowerCase()))),[events,query]);
   const nav=['Home','Sports','Scores','Live TV','My List','Help'];
   const toggleSaved = id => setSaved(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
@@ -115,17 +126,17 @@ export default function App() {
       <section className="content">
         <div className="eyebrow">GLOBAL SPORTS INFORMATION</div>
         <h1>{tab==='Home'?'Every game. One destination.':tab}</h1>
-        <p className="sub">Sports schedules and results supplied by TheSportsDB. Data refreshes when you select a date or press refresh.</p>
+        <p className="sub">Live scores from available ESPN scoreboard feeds, with additional fixtures from TheSportsDB. Today's scores refresh automatically every 60 seconds.</p>
         {tab==='Home'&&<div className="hero"><div><small>SPORTS DATA, UPDATED FROM THE PROVIDER</small><h2>Follow every<br/><em>moment.</em></h2><p>Browse actual scheduled events across the sports supported by our data provider.</p><button onClick={()=>setTab('Sports')}>Browse sports ↗</button></div><div className="orb">SN</div></div>}
         {(tab==='Home'||tab==='Sports'||tab==='Scores')&&<>
           <div className="section-head filters"><h2>{tab==='Scores'?'Match results & scores':'Sports events'}</h2><div className="filter-controls"><input aria-label="Choose date" type="date" value={date} onChange={e=>setDate(e.target.value)}/><select value={sport} onChange={e=>setSport(e.target.value)}>{SPORTS.map(s=><option key={s}>{s}</option>)}</select><button onClick={loadEvents}>Refresh</button></div></div>
           <div className="sport-pills">{SPORTS.map(s=><button key={s} className={sport===s?'chosen':''} onClick={()=>setSport(s)}>{s}</button>)}</div>
-          <div className="data-meta"><span>{loading?'Updating sports data…':events.length+' events returned'}</span><span>{updatedAt?'Updated '+new Date(updatedAt).toLocaleTimeString():''}</span></div>
+          <div className="data-meta"><span>{loading?'Updating sports data…':events.length+' events · '+liveCount+' live now'}</span><span>{updatedAt?'Updated '+new Date(updatedAt).toLocaleTimeString()+' · '+provider:''}</span></div>
           {error&&<div className="notice error"><b>Sports data unavailable</b><p>{error}</p><button onClick={loadEvents}>Try again</button></div>}
           {!loading&&!error&&visibleEvents.length===0&&<div className="empty"><h3>No events returned for this selection</h3><p>The data provider has no listed fixtures for this sport and date, or the search has no matches. Try another date or sport.</p></div>}
           <div className="cards">{visibleEvents.map(event=><EventCard key={event.id||event.eventName} event={event} saved={saved.includes(event.id)} onSave={()=>toggleSaved(event.id)}/>)}</div>
           {failedSports.length>0&&<p className="note">Data could not be retrieved for: {failedSports.join(', ')}.</p>}
-          <p className="note">Sports data: TheSportsDB. Schedules and coverage depend on provider availability. Scores appear only when supplied.</p>
+          <p className="note">Sources: ESPN scoreboard feeds and TheSportsDB schedules. Coverage varies by competition; today's scores refresh every 60 seconds. Broadcast video is not included.</p>
         </>}
         {tab==='Live TV'&&<><div className="section-head"><h2>Your TV playlist</h2></div><div className="help"><h3>Import your M3U / M3U8 playlist</h3><p>Select a playlist from a broadcaster or service you are authorised to access. StreamNova does not include pirated channel lists or built-in broadcasts.</p><input type="file" accept=".m3u,.m3u8,.txt" onChange={e=>importPlaylist(e.target.files?.[0])}/>{playlistName&&<p>Loaded: {playlistName}</p>}</div><div className="channels">{playlist.map(c=><article key={c.id}><div className="channel-logo">{c.logo?<img src={c.logo} alt=""/>:c.name.slice(0,2).toUpperCase()}</div><div className="channel-info"><b>{c.name}</b><small>{c.group}</small></div><button onClick={()=>playChannel(c)}>Play</button></article>)}</div>{playlist.length===0&&<div className="empty"><h3>No playlist imported</h3><p>Your authorised channels will appear here after you import a playlist.</p></div>}</>}
         {tab==='My List'&&<><h2 className="section-title">Saved events</h2><div className="cards">{events.filter(e=>saved.includes(e.id)).map(e=><EventCard key={e.id} event={e} saved onSave={()=>toggleSaved(e.id)}/>)}</div>{saved.length===0&&<div className="empty"><h3>Your saved list is empty</h3><p>Save an event from the sports schedule to find it here.</p></div>}</>}
