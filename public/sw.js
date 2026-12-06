@@ -1,0 +1,5 @@
+const CACHE='streamnova-v2';
+const BASE=new URL(self.registration.scope).pathname;
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll([BASE,BASE+'index.html',BASE+'site.webmanifest',BASE+'streamnova-mark.svg'])));self.skipWaiting()});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('streamnova-')&&k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim()});
+self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||!u.pathname.startsWith(BASE))return;if(r.mode==='navigate')e.respondWith(fetch(r).then(res=>{if(res.ok)caches.open(CACHE).then(c=>c.put(BASE+'index.html',res.clone()));return res}).catch(()=>caches.match(BASE+'index.html')));else if(u.pathname.startsWith(BASE+'assets/')||u.pathname.endsWith('.svg')||u.pathname.endsWith('.webmanifest'))e.respondWith(caches.match(r).then(hit=>hit||fetch(r).then(res=>{if(res.ok)caches.open(CACHE).then(c=>c.put(r,res.clone()));return res}))) });
