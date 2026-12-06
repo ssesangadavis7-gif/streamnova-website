@@ -56,11 +56,6 @@ export default function App() {
   },[date,sport]);
 
   useEffect(()=>{loadEvents()},[loadEvents]);
-  useEffect(()=>{
-    const id=setInterval(()=>loadEvents(),120000);
-    return ()=>clearInterval(id);
-  },[loadEvents]);
-
   const visibleEvents = useMemo(()=>events.filter(e=>([e.eventName,e.homeTeam,e.awayTeam,e.league,e.sport].join(' ').toLowerCase().includes(query.toLowerCase()))),[events,query]);
   const nav=['Home','Sports','Scores','Live TV','My List','Help'];
   const toggleSaved = id => setSaved(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
