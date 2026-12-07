@@ -224,7 +224,7 @@ export default function App() {
   </div>;
 }
 
-function TeamBadge({ name, logo }) {
+export function TeamBadge({ name, logo }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [logo]);
   const initials = String(name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
@@ -261,7 +261,7 @@ function MatchDetails({ event }) {
   </div>;
 }
 
-function EventCard({event,saved,onSave,onDetails}) {
+export function EventCard({event,saved,onSave,onDetails}) {
   const hasScore=scoreExists(event);
   const live=/live|in progress|1st half|2nd half|quarter|period/i.test(String(event.status || '')+' '+String(event.progress || ''));
   const status=event.status|| (hasScore?'Result available':'Scheduled');
