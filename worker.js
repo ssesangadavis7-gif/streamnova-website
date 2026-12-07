@@ -62,7 +62,8 @@ async function settleWithConcurrency(items, concurrency, mapper) {
 
 function safeMediaItem(item, providerName) {
   if (!item || item.authorized !== true) return null;
-  const videoUrl = safeImageUrl(item.videoUrl || item.url || "");
+  const rawVideoUrl = safeImageUrl(item.videoUrl || item.url || "");
+  const videoUrl = rawVideoUrl.startsWith("https://") ? rawVideoUrl : "";
   const thumbnail = safeImageUrl(item.thumbnail || item.image || "");
   if (!videoUrl || !thumbnail) return null;
   return {
@@ -159,7 +160,7 @@ export function normaliseTheSportsDB(event) {
     timestamp: event.strTimestamp || "",
     venue: event.strVenue || "",
     country: event.strCountry || "",
-    thumbnail: event.strEventThumb || event.strThumb || "",
+    thumbnail: safeImageUrl(event.strEventThumb || event.strThumb || ""),
     season: event.strSeason || "",
     dataSource: "TheSportsDB"
   };
