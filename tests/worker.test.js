@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, {
   collectESPNCompetitions,
   mergeEvents,
+  cachedJSON,
+  loadHighlights,
+  safeMediaItem,
   normaliseESPNMatch,
   normaliseTheSportsDB,
   validDate
@@ -50,6 +53,89 @@ function makeMemoryCache() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('secure media URLs', () => {
+  it('only accepts explicitly authorised HTTPS highlight entries', () => {
+    expect(safeMediaItem({
+      id:'clip-1',
+      title:'Match highlights',
+      authorized:true,
+      videoUrl:'https://media.example.test/highlights/master.m3u8',
+      thumbnail:'https://images.example.test/clip.jpg'
+    }, 'Example Media')).toMatchObject({
+      id:'clip-1',
+      title:'Match highlights',
+      videoUrl:'https://media.example.test/highlights/master.m3u8',
+      thumbnail:'https://images.example.test/clip.jpg',
+      provider:'Example Media',
+      authorized:true
+    });
+
+    expect(safeMediaItem({
+      authorized:false,
+      videoUrl:'https://media.example.test/private.m3u8',
+      thumbnail:'https://images.example.test/clip.jpg'
+    }, 'Example Media')).toBeNull();
+  });
+
+  it('rejects insecure, malformed and incomplete highlight URLs', () => {
+    expect(safeMediaItem({
+      authorized:true,
+      videoUrl:'http://media.example.test/clip.mp4',
+      thumbnail:'https://images.example.test/clip.jpg'
+    }, 'Example Media')).toBeNull();
+    expect(safeMediaItem({
+      authorized:true,
+      videoUrl:'javascript:alert(1)',
+      thumbnail:'https://images.example.test/clip.jpg'
+    }, 'Example Media')).toBeNull();
+    expect(safeMediaItem({
+      authorized:true,
+      videoUrl:'https://media.example.test/clip.mp4',
+      thumbnail:'http://images.example.test/clip.jpg'
+    }, 'Example Media')).toBeNull();
+  });
+
+  it('returns an unconfigured state without calling an upstream provider', async () => {
+    const result = await loadHighlights({}, makeMemoryCache(), 'https://streamnova.test');
+    expect(result).toMatchObject({
+      configured:false,
+      provider:'',
+      highlights:[],
+      message:'No authorised highlights provider has been configured yet.'
+    });
+  });
+});
+
+describe('stale cache fallback', () => {
+  it('returns previously cached data when a provider refresh fails', async () => {
+    const cache = makeMemoryCache();
+    const key = 'https://streamnova.test/__streamnova_cache/test';
+    const fresh = new Request(key);
+    const stale = new Request(key + '?__sn_stale=1');
+    await cache.put(stale, new Response(JSON.stringify({ events:[{ id:'old-event' }] })));
+
+    const result = await cachedJSON(cache, key, 30, async () => {
+      throw new Error('Provider timeout');
+    }, 600);
+
+    expect(result).toMatchObject({
+      value:{ events:[{ id:'old-event' }] },
+      hit:false,
+      stale:true,
+      staleError:'Provider timeout'
+    });
+  });
+
+  it('stores a fresh response in normal and stale cache keys', async () => {
+    const cache = makeMemoryCache();
+    const key = 'https://streamnova.test/__streamnova_cache/fresh';
+    const result = await cachedJSON(cache,key,30,async()=>({ok:true}),600);
+
+    expect(result).toMatchObject({value:{ok:true},hit:false,stale:false});
+    expect(cache.put).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('date validation', () => {
