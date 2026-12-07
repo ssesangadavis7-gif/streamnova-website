@@ -389,7 +389,7 @@ export default {
         return json(result, 200, {
           "cache-control": "no-store",
           "x-streamnova-stale-data": result.stale ? "true" : "false"
-        }, scoreboardStaleAge);
+        });
       } catch (error) {
         return json({
           configured: Boolean(env?.MEDIA_PROVIDER_URL),
@@ -443,7 +443,7 @@ export default {
             feedDiagnostics,
             successfulFeeds
           };
-        })
+        }, scoreboardStaleAge)
       ]);
 
       const scheduleResult = results[0];
