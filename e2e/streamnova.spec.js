@@ -119,7 +119,8 @@ test('sports and league filters show the selected competition', async ({ page })
   await expect(page.getByText('Los Angeles Lakers', { exact:true })).toHaveCount(0);
 
   await page.getByLabel('Filter by league').selectOption('UEFA Champions League');
-  await expect(page.getByText('Real Madrid vs Bayern Munich')).toBeVisible();
+  await expect(page.getByText('Real Madrid', { exact:true })).toBeVisible();
+  await expect(page.getByText('Bayern Munich', { exact:true })).toBeVisible();
   await expect(page.getByText('Arsenal', { exact:true })).toHaveCount(0);
 });
 
