@@ -30,7 +30,7 @@ function safeImageUrl(value) {
   if (typeof value !== "string" || !value.trim()) return "";
   try {
     const parsed = new URL(value.trim());
-    return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
+    return parsed.protocol === "https:" ? parsed.href : "";
   } catch {
     return "";
   }
@@ -60,7 +60,7 @@ async function settleWithConcurrency(items, concurrency, mapper) {
   return results;
 }
 
-function safeMediaItem(item, providerName) {
+export function safeMediaItem(item, providerName) {
   if (!item || item.authorized !== true) return null;
   const rawVideoUrl = safeImageUrl(item.videoUrl || item.url || "");
   const videoUrl = rawVideoUrl.startsWith("https://") ? rawVideoUrl : "";
@@ -80,7 +80,7 @@ function safeMediaItem(item, providerName) {
   };
 }
 
-async function loadHighlights(env, cache, origin) {
+export async function loadHighlights(env, cache, origin) {
   const configuredUrl = String(env?.MEDIA_PROVIDER_URL || "").trim();
   if (!configuredUrl) {
     return {
@@ -252,7 +252,7 @@ async function readCacheJSON(cache, request) {
   }
 }
 
-async function cachedJSON(cache, key, maxAgeSeconds, loader, staleMaxAgeSeconds = 86400) {
+export async function cachedJSON(cache, key, maxAgeSeconds, loader, staleMaxAgeSeconds = 86400) {
   const cacheRequest = new Request(key);
   const staleRequest = new Request(key + (key.includes("?") ? "&" : "?") + "__sn_stale=1");
   const saved = await readCacheJSON(cache, cacheRequest);
