@@ -41,3 +41,7 @@ No broadcast streams or third-party IPTV lists are bundled. A user may connect o
 - `GET /api/health` — service status.
 - `GET /api/events?date=YYYY-MM-DD&sport=All` — real event data for the selected date and sport.
 - Supported UI sport filters: Football, Basketball, Tennis, Cricket, Motorsport, Rugby, Athletics. The provider may not return events for every sport/date.
+
+## Deployment
+
+Cloudflare Workers Builds should use the `main` production branch, run `npm run build`, and deploy with `npx wrangler deploy` from the repository root. The Worker backend is defined in `worker.js` and serves the built Vite assets from `dist/`.
