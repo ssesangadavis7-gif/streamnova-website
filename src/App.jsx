@@ -179,31 +179,61 @@ export default function App() {
     reader.readAsText(file);
   }
 
-  function playChannel(channel) {
-    setSelected(channel);setIsPlaying(false);
-    setTimeout(()=>{
-      const video=videoRef.current;if(!video)return;
+  // Attach the selected stream after React has rendered the video element.
+  useEffect(()=>{
+    if(!selected) return;
+    const video=videoRef.current;
+    if(!video) return;
+    let cancelled=false;
+    const url=String(selected.url||'').trim();
+    if(!/^https?:\\/\\//i.test(url)){
+      setToast('This playlist entry does not contain a valid web video URL.');
+      return;
+    }
+    const streamUrl=url.split('?')[0].toLowerCase();
+    const play=()=>video.play().then(()=>{if(!cancelled)setIsPlaying(true)}).catch(()=>{
+      if(!cancelled)setToast('Press Play in the video controls. If it still fails, the provider may block playback or require access.');
+    });
+    if(hlsRef.current){hlsRef.current.destroy();hlsRef.current=null;}
+    if(dashRef.current){dashRef.current.reset();dashRef.current=null;}
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    video.onerror=()=>{if(!cancelled)setToast('Video could not load. Check the stream URL, provider permissions and CORS settings.');};
+    if(streamUrl.endsWith('.mpd')){
+      const player=dashjs.MediaPlayer().create();
+      dashRef.current=player;
+      player.updateSettings({streaming:{buffer:{bufferTimeDefault:saver?8:20,bufferTimeAtTopQuality:saver?12:30}}});
+      player.on(dashjs.MediaPlayer.events.STREAM_INITIALIZED,play);
+      player.on(dashjs.MediaPlayer.events.PLAYBACK_STARTED,()=>{if(!cancelled)setIsPlaying(true)});
+      player.on(dashjs.MediaPlayer.events.ERROR,()=>{if(!cancelled)setToast('DASH playback failed. Check that the source is active and allows playback from this website.')});
+      player.initialize(video,url,false);
+    } else if(streamUrl.endsWith('.m3u8') && Hls.isSupported()){
+      const hls=new Hls({capLevelToPlayerSize:true,maxBufferLength:saver?12:30,maxMaxBufferLength:saver?24:60,startLevel:saver?0:-1});
+      hlsRef.current=hls;
+      hls.on(Hls.Events.MANIFEST_PARSED,play);
+      hls.on(Hls.Events.ERROR,(_,data)=>{
+        if(data.fatal&&!cancelled)setToast('HLS playback failed. The stream may be offline, blocked by CORS, or unavailable to your account.');
+      });
+      hls.loadSource(url);
+      hls.attachMedia(video);
+    } else {
+      video.src=url;
+      play();
+    }
+    return ()=>{
+      cancelled=true;
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
       if(hlsRef.current){hlsRef.current.destroy();hlsRef.current=null;}
       if(dashRef.current){dashRef.current.reset();dashRef.current=null;}
-      const streamUrl=channel.url.split('?')[0].toLowerCase();
-      if(streamUrl.endsWith('.mpd')){
-        const player=dashjs.MediaPlayer().create();
-        dashRef.current=player;
-        player.updateSettings({streaming:{buffer:{bufferTimeDefault:saver?8:20,bufferTimeAtTopQuality:saver?12:30}}});
-        player.initialize(video,channel.url,true);
-        player.on(dashjs.MediaPlayer.events.PLAYBACK_STARTED,()=>setIsPlaying(true));
-        player.on(dashjs.MediaPlayer.events.ERROR,()=>setToast('DASH playback failed. Check the source and its browser playback permissions.'));
-      } else if(Hls.isSupported() && streamUrl.endsWith('.m3u8')){
-        const hls=new Hls({capLevelToPlayerSize:true, maxBufferLength:saver?12:30, maxMaxBufferLength:saver?24:60, startLevel:saver?0:-1});
-        hlsRef.current=hls;hls.loadSource(channel.url);hls.attachMedia(video);
-        hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().then(()=>setIsPlaying(true)).catch(()=>{}));
-        hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)setToast('Playback failed. Check that the source is active and permits browser playback.');});
-      } else if(video.canPlayType('application/vnd.apple.mpegurl')){
-        video.src=channel.url;video.play().then(()=>setIsPlaying(true)).catch(()=>{});
-      } else {
-        video.src=channel.url;video.play().then(()=>setIsPlaying(true)).catch(()=>setToast('This browser cannot play this stream format, or the provider blocks browser playback.'));
-      }
-    },0);
+    };
+  },[selected,saver]);
+
+  function playChannel(channel) {
+    setIsPlaying(false);
+    setSelected(channel);
   }
   function closePlayer(){if(hlsRef.current){hlsRef.current.destroy();hlsRef.current=null;}if(dashRef.current){dashRef.current.reset();dashRef.current=null;}if(videoRef.current){videoRef.current.pause();videoRef.current.removeAttribute('src');videoRef.current.load();}setSelected(null);setIsPlaying(false);}
   useEffect(()=>()=>{if(hlsRef.current)hlsRef.current.destroy();if(dashRef.current)dashRef.current.reset()},[]);
