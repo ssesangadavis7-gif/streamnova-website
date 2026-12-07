@@ -17,11 +17,13 @@ const ESPN_FEEDS = [
   { sport: "Basketball", league: "WNBA", path: "basketball/wnba" },
   { sport: "Tennis", league: "ATP Tour", path: "tennis/atp" },
   { sport: "Tennis", league: "WTA Tour", path: "tennis/wta" },
-  { sport: "Cricket", league: "Indian Premier League", path: "cricket/8048" },
+  { sport: "Cricket", league: "Indian Premier League", path: "cricket/ipl" },
+  { sport: "Cricket", league: "ICC T20", path: "cricket/icc.t20" },
   { sport: "Motorsport", league: "Formula 1", path: "racing/f1" },
   { sport: "Motorsport", league: "IndyCar", path: "racing/irl" },
   { sport: "Motorsport", league: "NASCAR Cup", path: "racing/nascar-premier" },
-  { sport: "Rugby", league: "Rugby Union", path: "rugby/rugby-union" }
+  { sport: "Rugby", league: "Rugby World Cup", path: "rugby/164205" },
+  { sport: "Rugby", league: "Six Nations", path: "rugby/180659" }
 ];
 
 function json(data, status = 200, extraHeaders = {}) {
