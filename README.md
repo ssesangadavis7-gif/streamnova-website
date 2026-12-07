@@ -25,6 +25,9 @@ npx wrangler deploy
 
 - Real sports event schedule data from TheSportsDB's public v1 Schedule Day endpoint.
 - Sport and date filters, team/competition search, event status, and scores when the provider returns them.
+- Sports data is requested through the Cloudflare Worker API as the single browser-facing gateway.
+- Team badge URLs and event thumbnails are normalised and displayed when providers supply them; missing or failed images fall back to team initials.
+- Match details view with venue, date, progress, score, source and available team/event imagery.
 - Refreshes event information periodically; availability and coverage depend on TheSportsDB.
 - Automated unit and Worker API tests run before the production build in GitHub Actions.
 - Saved events stored in the browser.
