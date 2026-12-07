@@ -2,6 +2,11 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+
+// Keep browser-only playback engines out of component-render tests.
+vi.mock('hls.js', () => ({ default: { isSupported: () => false } }));
+vi.mock('dashjs', () => ({ default: { MediaPlayer: { create: () => ({}) } } }));
+
 import { EventCard, TeamBadge } from '../src/App.jsx';
 
 afterEach(() => {
@@ -31,13 +36,15 @@ describe('TeamBadge', () => {
   });
 
   it('uses the provided team logo URL', () => {
-    render(<TeamBadge name="Chelsea FC" logo="https://images.example.test/chelsea.svg" />);
-    expect(screen.getByRole('img').getAttribute('src')).toBe('https://images.example.test/chelsea.svg');
+    const { container } = render(<TeamBadge name="Chelsea FC" logo="https://images.example.test/chelsea.svg" />);
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://images.example.test/chelsea.svg');
   });
 
   it('falls back to initials after an image load error', () => {
-    render(<TeamBadge name="Chelsea FC" logo="https://images.example.test/broken.svg" />);
-    fireEvent.error(screen.getByRole('img'));
+    const { container } = render(<TeamBadge name="Chelsea FC" logo="https://images.example.test/broken.svg" />);
+    const image = container.querySelector('img');
+    expect(image).toBeTruthy();
+    fireEvent.error(image);
     expect(screen.getByLabelText('Chelsea FC').textContent).toBe('CF');
   });
 });
@@ -59,5 +66,22 @@ describe('EventCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '♡ Save' }));
     expect(onSave).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EventCard score handling', () => {
+  it('shows placeholders when provider scores are missing', () => {
+    const eventWithoutScores = { ...event, homeScore: null, awayScore: null };
+    render(<EventCard event={eventWithoutScores} saved={false} onDetails={vi.fn()} onSave={vi.fn()} />);
+    expect(screen.getAllByText('—')).toHaveLength(2);
+  });
+
+  it('does not treat missing score fields as a valid score', () => {
+    const eventWithoutScores = { ...event };
+    delete eventWithoutScores.homeScore;
+    delete eventWithoutScores.awayScore;
+    render(<EventCard event={eventWithoutScores} saved={false} onDetails={vi.fn()} onSave={vi.fn()} />);
+    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.getByText('vs')).not.toBeTruthy();
   });
 });
