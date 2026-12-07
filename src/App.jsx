@@ -1,6 +1,76 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 
+
+const ESPN_BROWSER_FEEDS = [
+  { sport: 'Football', league: 'English Premier League', path: 'soccer/eng.1' },
+  { sport: 'Football', league: 'La Liga', path: 'soccer/esp.1' },
+  { sport: 'Football', league: 'Bundesliga', path: 'soccer/ger.1' },
+  { sport: 'Football', league: 'Serie A', path: 'soccer/ita.1' },
+  { sport: 'Football', league: 'Ligue 1', path: 'soccer/fra.1' },
+  { sport: 'Football', league: 'UEFA Champions League', path: 'soccer/uefa.champions' },
+  { sport: 'Football', league: 'Major League Soccer', path: 'soccer/usa.1' },
+  { sport: 'Basketball', league: 'NBA', path: 'basketball/nba' },
+  { sport: 'Basketball', league: 'WNBA', path: 'basketball/wnba' }
+];
+async function loadESPNInBrowser(date, selectedSport) {
+  const feeds = ESPN_BROWSER_FEEDS.filter(feed => selectedSport === 'All' || feed.sport === selectedSport);
+  const results = await Promise.allSettled(feeds.map(async feed => {
+    const params = new URLSearchParams({ dates: date.replaceAll('-', ''), limit: '100' });
+    const response = await fetch('https://site.api.espn.com/apis/site/v2/sports/' + feed.path + '/scoreboard?' + params);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const payload = await response.json();
+    if (!Array.isArray(payload.events)) throw new Error('Unexpected ESPN response');
+    return payload.events.flatMap(event => (event.competitions || []).map(competition => {
+      const competitors = competition.competitors || [];
+      const home = competitors.find(team => team.homeAway === 'home') || competitors[0] || {};
+      const away = competitors.find(team => team.homeAway === 'away') || competitors[1] || {};
+      const statusType = (competition.status || event.status || {}).type || {};
+      const state = statusType.state || '';
+      const detail = statusType.detail || statusType.description || statusType.shortDetail || '';
+      const live = state === 'in' || /live|in progress/i.test(detail);
+      const dateTime = competition.date || event.date || '';
+      const venue = competition.venue || {};
+      return {
+        id: 'espn-browser-' + (competition.id || event.id || feed.path + dateTime),
+        sport: feed.sport,
+        eventName: competition.name || competition.shortName || event.name || feed.league,
+        league: event.league?.name || feed.league,
+        homeTeam: home.team?.displayName || home.displayName || '',
+        awayTeam: away.team?.displayName || away.displayName || '',
+        homeScore: home.score ?? null,
+        awayScore: away.score ?? null,
+        status: live ? 'Live' : detail || (state === 'post' ? 'Final' : 'Scheduled'),
+        progress: (competition.status || event.status || {}).displayClock || '',
+        date: dateTime.slice(0, 10),
+        time: dateTime.includes('T') ? dateTime.slice(11, 19) : '',
+        timestamp: dateTime,
+        venue: venue.fullName || '',
+        country: venue.address?.country || '',
+        dataSource: 'ESPN',
+        isLive: live
+      };
+    }));
+  }));
+  const events = [];
+  const errors = [];
+  results.forEach((result, index) => {
+    if (result.status === 'fulfilled') events.push(...result.value);
+    else errors.push(feeds[index].league + ': ' + (result.reason?.message || 'unavailable'));
+  });
+  return { events, errors, successfulFeeds: results.filter(result => result.status === 'fulfilled').length };
+}
+function mergeSportsEvents(primary, secondary) {
+  const map = new Map();
+  for (const event of [...primary, ...secondary]) {
+    const teams = [event.homeTeam, event.awayTeam].map(v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '')).filter(Boolean).sort();
+    const key = event.sport + '|' + event.date + '|' + (teams.length ? teams.join('|') : String(event.eventName || '').toLowerCase());
+    const previous = map.get(key);
+    map.set(key, previous ? { ...previous, ...event } : event);
+  }
+  return [...map.values()];
+}
+
 const SPORTS = ['All', 'Football', 'Basketball', 'Tennis', 'Cricket', 'Motorsport', 'Rugby', 'Athletics'];
 const SPORT_MARKS = { Football: 'FOOTBALL', Basketball: 'BASKETBALL', Tennis: 'TENNIS', Cricket: 'CRICKET', Motorsport: 'MOTORSPORT', Rugby: 'RUGBY', Athletics: 'ATHLETICS' };
 const localToday = () => {
@@ -43,22 +113,33 @@ export default function App() {
 
   const loadEvents = useCallback(async()=>{
     setLoading(true);setError('');
-    try {
-      const params = new URLSearchParams({date,sport});
-      const response = await fetch('/api/events?'+params.toString(),{headers:{accept:'application/json'}});
-      const data = await response.json();
-      if(!response.ok) throw new Error(data.error || 'Sports data is temporarily unavailable.');
-      setEvents(Array.isArray(data.events)?data.events:[]);
-      setSportResults(data.sportResults||[]);
-      setFailedSports(Array.isArray(data.failedSources)?data.failedSources:[]);
-      setUpdatedAt(data.updatedAt||new Date().toISOString());
-      setLiveCount(Number(data.liveCount)||0);
-      setProvider(data.provider||'Sports data providers');
-      setCoverageNote(data.coverageNote||'');
-    } catch(e) {
-      setEvents([]);setSportResults([]);setFailedSports([]);
-      setError(e.message || 'Could not load sports data. Please try again.');
-    } finally { setLoading(false); }
+    const params = new URLSearchParams({date,sport});
+    const [backendResult, espnResult] = await Promise.allSettled([
+      fetch('/api/events?'+params.toString(),{headers:{accept:'application/json'}}).then(async response=>{
+        const data=await response.json();
+        if(!response.ok) throw new Error(data.error || 'StreamNova data service returned HTTP '+response.status);
+        return data;
+      }),
+      loadESPNInBrowser(date,sport)
+    ]);
+    const backend = backendResult.status==='fulfilled' ? backendResult.value : null;
+    const espn = espnResult.status==='fulfilled' ? espnResult.value : {events:[],errors:['Direct ESPN request failed'],successfulFeeds:0};
+    const scheduleEvents = Array.isArray(backend?.events) ? backend.events : [];
+    const combined = mergeSportsEvents(scheduleEvents,espn.events);
+    setEvents(combined);
+    setSportResults(backend?.sportResults||[]);
+    const failures = [
+      ...(backend?.failedSources||[]),
+      ...espn.errors,
+      ...(backendResult.status==='rejected' ? ['StreamNova API: '+(backendResult.reason?.message||'unavailable')] : [])
+    ];
+    setFailedSports(failures);
+    setUpdatedAt(backend?.updatedAt||new Date().toISOString());
+    setLiveCount(combined.filter(event=>event.isLive || /live|in progress|1st half|2nd half|quarter|period/i.test((event.status||'')+' '+(event.progress||''))).length);
+    setProvider([espn.successfulFeeds>0?'ESPN (browser direct)':null,backend?.provider||null].filter(Boolean).join(' + ')||'Sports data providers');
+    setCoverageNote(backend?.coverageNote||'ESPN browser scoreboards cover selected football and basketball leagues. Additional fixtures depend on TheSportsDB availability. Coverage varies by competition.');
+    if(combined.length===0 && failures.length>0) setError('Sports feeds could not return data. See provider diagnostics below for the exact errors.');
+    setLoading(false);
   },[date,sport]);
 
   useEffect(()=>{loadEvents()},[loadEvents]);
