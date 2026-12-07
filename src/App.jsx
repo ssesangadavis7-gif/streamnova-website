@@ -12,7 +12,7 @@ const formatTime = event => {
   const stamp = event.timestamp ? new Date(event.timestamp) : new Date(event.date + 'T' + (event.time || '00:00:00'));
   return Number.isNaN(stamp.getTime()) ? 'Time not supplied' : stamp.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 };
-const scoreExists = event => event.homeScore !== null && event.awayScore !== null && event.homeScore !== '' && event.awayScore !== '';
+const scoreExists = event => event.homeScore !== null && event.homeScore !== undefined && event.awayScore !== null && event.awayScore !== undefined && event.homeScore !== '' && event.awayScore !== '';
 
 export default function App() {
   const [tab,setTab] = useState('Home');
