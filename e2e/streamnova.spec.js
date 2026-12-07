@@ -111,22 +111,22 @@ test('home and navigation render without browser errors', async ({ page }) => {
 
 test('sports and league filters show the selected competition', async ({ page }) => {
   await page.getByRole('button', { name: 'Sports', exact: true }).click();
-  await expect(page.getByText('Arsenal vs Chelsea')).toBeVisible();
-  await expect(page.getByText('Lakers vs Celtics')).toBeVisible();
+  await expect(page.getByText('Arsenal', { exact:true })).toBeVisible();
+  await expect(page.getByText('Los Angeles Lakers', { exact:true })).toBeVisible();
 
   await page.getByLabel('Filter by sport').selectOption('Football');
-  await expect(page.getByText('Arsenal vs Chelsea')).toBeVisible();
-  await expect(page.getByText('Lakers vs Celtics')).toHaveCount(0);
+  await expect(page.getByText('Arsenal', { exact:true })).toBeVisible();
+  await expect(page.getByText('Los Angeles Lakers', { exact:true })).toHaveCount(0);
 
   await page.getByLabel('Filter by league').selectOption('UEFA Champions League');
   await expect(page.getByText('Real Madrid vs Bayern Munich')).toBeVisible();
-  await expect(page.getByText('Arsenal vs Chelsea')).toHaveCount(0);
+  await expect(page.getByText('Arsenal', { exact:true })).toHaveCount(0);
 });
 
 test('match details show teams, score, venue and source', async ({ page }) => {
   await page.getByRole('button', { name: 'Sports', exact: true }).click();
-  const card = page.locator('.event-card').filter({ hasText: 'Arsenal vs Chelsea' });
-  await card.getByRole('button', { name: 'Details' }).click();
+  const card = page.locator('.event-card').filter({ hasText: 'Arsenal' });
+  await card.getByRole('button', { name: 'Details', exact:true }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Match details' });
   await expect(dialog).toBeVisible();
@@ -168,7 +168,7 @@ test('playlist import opens the player with quality and PiP controls', async ({ 
   });
 
   await expect(page.getByText('Test Sports Channel')).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await page.getByRole('button', { name: 'Play', exact:true }).click();
   await expect(page.locator('.modal h2')).toHaveText('Test Sports Channel');
   await expect(page.getByLabel('Playback quality')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Picture-in-Picture' })).toBeVisible();
