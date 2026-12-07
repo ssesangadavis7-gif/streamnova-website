@@ -47,7 +47,39 @@ No broadcast streams or third-party IPTV lists are bundled. A user may connect o
 
 - `GET /api/health` — service status.
 - `GET /api/events?date=YYYY-MM-DD&sport=All` — real event data for the selected date and sport.
+- `GET /api/highlights` — returns highlights only from a configured provider that explicitly confirms authorisation.
 - Supported UI sport filters: Football, Basketball, Tennis, Cricket, Motorsport, Rugby, Athletics. The provider may not return events for every sport/date.
+
+## Authorised highlights provider
+
+To enable Highlights, configure these Worker environment variables in Cloudflare:
+
+- `MEDIA_PROVIDER_URL` — HTTPS endpoint returning a JSON object with `authorized: true`, a `provider` name, and a `highlights` array.
+- `MEDIA_PROVIDER_TOKEN` — optional bearer token for the provider.
+
+Each highlight must include `authorized: true`, an HTTPS `videoUrl`, and an HTTPS `thumbnail`, as well as a title. Unverified clips and insecure URLs are discarded. The endpoint is cached briefly and uses a stale response when the provider is temporarily unavailable.
+
+Example response shape:
+
+```json
+{
+  "authorized": true,
+  "provider": "Your Licensed Media Provider",
+  "highlights": [
+    {
+      "id": "clip-123",
+      "authorized": true,
+      "title": "Match highlights",
+      "sport": "Football",
+      "league": "Example League",
+      "videoUrl": "https://media.example.com/highlights/clip.m3u8",
+      "thumbnail": "https://media.example.com/images/clip.jpg"
+    }
+  ]
+}
+```
+
+Do not configure a provider unless its contract permits embedding and playback on StreamNova's website.
 
 ## Deployment
 
