@@ -26,6 +26,103 @@ const ESPN_FEEDS = [
   { sport: "Rugby", league: "Six Nations", path: "rugby/180659" }
 ];
 
+function safeImageUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "https:" ? parsed.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function teamLogo(team) {
+  const preferred = team?.logos?.find(item =>
+    Array.isArray(item.rel) && (item.rel.includes("default") || item.rel.includes("crest"))
+  )?.href;
+  return safeImageUrl(team?.logo || preferred || team?.logos?.[0]?.href || "");
+}
+
+async function settleWithConcurrency(items, concurrency, mapper) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      try {
+        results[index] = { status: "fulfilled", value: await mapper(items[index], index) };
+      } catch (reason) {
+        results[index] = { status: "rejected", reason };
+      }
+    }
+  }));
+  return results;
+}
+
+export function safeMediaItem(item, providerName) {
+  if (!item || item.authorized !== true) return null;
+  const rawVideoUrl = safeImageUrl(item.videoUrl || item.url || "");
+  const videoUrl = rawVideoUrl.startsWith("https://") ? rawVideoUrl : "";
+  const thumbnail = safeImageUrl(item.thumbnail || item.image || "");
+  if (!videoUrl || !thumbnail) return null;
+  return {
+    id: String(item.id || item.videoId || ""),
+    title: String(item.title || item.name || "Sports highlight").slice(0, 180),
+    sport: String(item.sport || "").slice(0, 60),
+    league: String(item.league || "").slice(0, 120),
+    eventName: String(item.eventName || "").slice(0, 180),
+    thumbnail,
+    videoUrl,
+    provider: String(item.provider || providerName || "Authorised media provider").slice(0, 100),
+    publishedAt: String(item.publishedAt || ""),
+    authorized: true
+  };
+}
+
+export async function loadHighlights(env, cache, origin) {
+  const configuredUrl = String(env?.MEDIA_PROVIDER_URL || "").trim();
+  if (!configuredUrl) {
+    return {
+      configured: false,
+      provider: "",
+      highlights: [],
+      message: "No authorised highlights provider has been configured yet."
+    };
+  }
+
+  let endpoint;
+  try {
+    endpoint = new URL(configuredUrl);
+  } catch {
+    throw new Error("MEDIA_PROVIDER_URL must be a valid HTTPS URL.");
+  }
+  if (endpoint.protocol !== "https:") throw new Error("MEDIA_PROVIDER_URL must use HTTPS.");
+
+  const cacheKey = origin + "/__streamnova_cache/highlights?provider=" + encodeURIComponent(endpoint.href);
+  const cached = await cachedJSON(cache, cacheKey, 300, async () => {
+    const headers = { accept: "application/json" };
+    if (env.MEDIA_PROVIDER_TOKEN) headers.authorization = "Bearer " + env.MEDIA_PROVIDER_TOKEN;
+    const response = await fetch(endpoint.toString(), {
+      headers,
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error("Highlights provider returned HTTP " + response.status);
+    const payload = await response.json();
+    if (!payload || payload.authorized !== true || !Array.isArray(payload.highlights)) {
+      throw new Error("Highlights provider response did not confirm authorised media.");
+    }
+    const providerName = String(payload.provider || "Authorised media provider");
+    return {
+      configured: true,
+      provider: providerName,
+      highlights: payload.highlights.map(item => safeMediaItem(item, providerName)).filter(Boolean),
+      message: ""
+    };
+  }, 1800);
+  return { ...cached.value, stale: cached.stale, updatedAt: new Date().toISOString() };
+}
+
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -38,13 +135,13 @@ function json(data, status = 200, extraHeaders = {}) {
   });
 }
 
-function validDate(value) {
+export function validDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return false;
   const parsed = new Date(value + "T00:00:00.000Z");
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-function normaliseTheSportsDB(event) {
+export function normaliseTheSportsDB(event) {
   return {
     id: event.idEvent ? "tsdb-" + event.idEvent : "",
     sport: SPORT_NAMES[event.strSport] || event.strSport || "Other",
@@ -52,6 +149,8 @@ function normaliseTheSportsDB(event) {
     league: event.strLeague || "",
     homeTeam: event.strHomeTeam || "",
     awayTeam: event.strAwayTeam || "",
+    homeTeamLogo: safeImageUrl(event.strHomeTeamBadge || event.strHomeTeamLogo || ""),
+    awayTeamLogo: safeImageUrl(event.strAwayTeamBadge || event.strAwayTeamLogo || ""),
     homeScore: event.intHomeScore ?? null,
     awayScore: event.intAwayScore ?? null,
     status: event.strStatus || (event.intHomeScore != null ? "Result available" : "Scheduled"),
@@ -61,13 +160,13 @@ function normaliseTheSportsDB(event) {
     timestamp: event.strTimestamp || "",
     venue: event.strVenue || "",
     country: event.strCountry || "",
-    thumbnail: event.strEventThumb || event.strThumb || "",
+    thumbnail: safeImageUrl(event.strEventThumb || event.strThumb || ""),
     season: event.strSeason || "",
     dataSource: "TheSportsDB"
   };
 }
 
-function collectESPNCompetitions(payload) {
+export function collectESPNCompetitions(payload) {
   const matches = [];
   for (const event of payload?.events || []) {
     let found = false;
@@ -97,7 +196,7 @@ function competitorName(item) {
     "";
 }
 
-function normaliseESPNMatch(item, feed) {
+export function normaliseESPNMatch(item, feed) {
   const event = item.event;
   const competition = item.competition;
   const competitors = Array.isArray(competition.competitors) ? competition.competitors : [];
@@ -124,6 +223,8 @@ function normaliseESPNMatch(item, feed) {
     league: event.league?.name || competition.league?.name || feed.league,
     homeTeam: competitorName(home),
     awayTeam: competitorName(away),
+    homeTeamLogo: teamLogo(home?.team || home),
+    awayTeamLogo: teamLogo(away?.team || away),
     homeScore: home?.score ?? null,
     awayScore: away?.score ?? null,
     status,
@@ -140,29 +241,55 @@ function normaliseESPNMatch(item, feed) {
   };
 }
 
-async function cachedJSON(cache, key, maxAgeSeconds, loader) {
-  const cacheRequest = new Request(key);
-  const saved = await cache.match(cacheRequest);
-  if (saved) {
-    try {
-      return { value: await saved.json(), hit: true };
-    } catch {
-      await cache.delete(cacheRequest);
-    }
+async function readCacheJSON(cache, request) {
+  const response = await cache.match(request);
+  if (!response) return null;
+  try {
+    return await response.json();
+  } catch {
+    await cache.delete(request);
+    return null;
   }
-  const value = await loader();
-  await cache.put(cacheRequest, new Response(JSON.stringify(value), {
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "public, max-age=" + maxAgeSeconds
-    }
-  }));
-  return { value, hit: false };
+}
+
+export async function cachedJSON(cache, key, maxAgeSeconds, loader, staleMaxAgeSeconds = 86400) {
+  const cacheRequest = new Request(key);
+  const staleRequest = new Request(key + (key.includes("?") ? "&" : "?") + "__sn_stale=1");
+  const saved = await readCacheJSON(cache, cacheRequest);
+  if (saved !== null) return { value: saved, hit: true, stale: false };
+
+  const stale = await readCacheJSON(cache, staleRequest);
+  try {
+    const value = await loader();
+    const payload = JSON.stringify(value);
+    await Promise.all([
+      cache.put(cacheRequest, new Response(payload, {
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=" + maxAgeSeconds
+        }
+      })),
+      cache.put(staleRequest, new Response(payload, {
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=" + staleMaxAgeSeconds
+        }
+      }))
+    ]);
+    return { value, hit: false, stale: false };
+  } catch (error) {
+    if (stale !== null) return { value: stale, hit: false, stale: true, staleError: error?.message || "Provider unavailable" };
+    throw error;
+  }
+}
+
+function normaliseTeamKey(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 function eventKey(event) {
   const teams = [event.homeTeam, event.awayTeam]
-    .map(value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, ""))
+    .map(normaliseTeamKey)
     .filter(Boolean)
     .sort();
   const identity = teams.length
@@ -171,13 +298,40 @@ function eventKey(event) {
   return event.sport + "|" + event.date + "|" + identity;
 }
 
-function mergeEvents(scheduleEvents, scoreboardEvents) {
+export function mergeEvents(scheduleEvents, scoreboardEvents) {
   const byKey = new Map();
   for (const event of scheduleEvents) byKey.set(eventKey(event), event);
   for (const event of scoreboardEvents) {
     const key = eventKey(event);
     const previous = byKey.get(key);
-    byKey.set(key, previous ? { ...previous, ...event } : event);
+    if (!previous) {
+      byKey.set(key, event);
+      continue;
+    }
+
+    const reversed =
+      normaliseTeamKey(previous.homeTeam) &&
+      normaliseTeamKey(previous.awayTeam) &&
+      normaliseTeamKey(previous.homeTeam) === normaliseTeamKey(event.awayTeam) &&
+      normaliseTeamKey(previous.awayTeam) === normaliseTeamKey(event.homeTeam);
+
+    byKey.set(key, reversed ? {
+      ...previous,
+      ...event,
+      homeTeam: previous.homeTeam,
+      awayTeam: previous.awayTeam,
+      homeScore: event.awayScore ?? previous.homeScore ?? null,
+      awayScore: event.homeScore ?? previous.awayScore ?? null,
+      homeTeamLogo: event.awayTeamLogo || previous.homeTeamLogo || "",
+      awayTeamLogo: event.homeTeamLogo || previous.awayTeamLogo || "",
+      thumbnail: event.thumbnail || previous.thumbnail || ""
+    } : {
+      ...previous,
+      ...event,
+      homeTeamLogo: event.homeTeamLogo || previous.homeTeamLogo || "",
+      awayTeamLogo: event.awayTeamLogo || previous.awayTeamLogo || "",
+      thumbnail: event.thumbnail || previous.thumbnail || ""
+    });
   }
   return [...byKey.values()];
 }
@@ -196,7 +350,7 @@ async function fetchTheSportsDB(date, cache, origin) {
     if (payload?.Message) throw new Error("TheSportsDB: " + payload.Message);
     if (!payload || !("events" in payload)) throw new Error("TheSportsDB returned an unexpected response.");
     return Array.isArray(payload.events) ? payload.events.map(normaliseTheSportsDB) : [];
-  });
+  }, 86400);
 }
 
 async function fetchESPNFeed(feed, date) {
@@ -224,8 +378,27 @@ export default {
         ok: true,
         service: "StreamNova sports data",
         providers: ["ESPN public scoreboards", "TheSportsDB schedules"],
-        liveScoreFeeds: ESPN_FEEDS.length
+        liveScoreFeeds: ESPN_FEEDS.length,
+        highlightsProviderConfigured: Boolean(env?.MEDIA_PROVIDER_URL)
       });
+    }
+
+    if (url.pathname === "/api/highlights") {
+      if (request.method !== "GET") return json({ error: "Method not allowed" }, 405, { allow: "GET" });
+      try {
+        const result = await loadHighlights(env, caches.default, url.origin);
+        return json(result, 200, {
+          "cache-control": "no-store",
+          "x-streamnova-stale-data": result.stale ? "true" : "false"
+        });
+      } catch (error) {
+        return json({
+          configured: Boolean(env?.MEDIA_PROVIDER_URL),
+          provider: "",
+          highlights: [],
+          error: error?.message || "Highlights are temporarily unavailable."
+        }, 502);
+      }
     }
 
     if (url.pathname !== "/api/events") return env.ASSETS.fetch(request);
@@ -243,12 +416,13 @@ export default {
     const scoreboardKey = url.origin + "/__streamnova_cache/espn?date=" +
       encodeURIComponent(date) + "&sport=" + encodeURIComponent(requestedSport);
     const scoreboardCacheAge = date >= new Date().toISOString().slice(0, 10) ? 30 : 900;
+    const scoreboardStaleAge = date >= new Date().toISOString().slice(0, 10) ? 600 : 604800;
 
     try {
       const results = await Promise.allSettled([
         fetchTheSportsDB(date, cache, url.origin),
         cachedJSON(cache, scoreboardKey, scoreboardCacheAge, async () => {
-          const feedResults = await Promise.allSettled(feeds.map(feed => fetchESPNFeed(feed, date)));
+          const feedResults = await settleWithConcurrency(feeds, 4, feed => fetchESPNFeed(feed, date));
           const events = [];
           const failedSources = [];
           const feedDiagnostics = [];
@@ -262,13 +436,15 @@ export default {
               feedDiagnostics.push({ league: feeds[index].league, status: "error", eventCount: 0, error: message });
             }
           });
+          const successfulFeeds = feedResults.filter(result => result.status === "fulfilled").length;
+          if (successfulFeeds === 0) throw new Error("All ESPN scoreboard feeds failed.");
           return {
             events,
             failedSources,
             feedDiagnostics,
-            successfulFeeds: feedResults.filter(result => result.status === "fulfilled").length
+            successfulFeeds
           };
-        })
+        }, scoreboardStaleAge)
       ]);
 
       const scheduleResult = results[0];
@@ -314,18 +490,30 @@ export default {
           ...(scheduleResult.status === "rejected" ? ["TheSportsDB schedules: " + (scheduleResult.reason?.message || "unavailable")] : []),
           ...(scoreboard.failedSources || [])
         ],
+        staleData: Boolean(
+          (scheduleResult.status === "fulfilled" && scheduleResult.value.stale) ||
+          (scoreboardResult.status === "fulfilled" && scoreboardResult.value.stale)
+        ),
         diagnostics: {
           theSportsDB: scheduleResult.status === "fulfilled"
-            ? { status: "ok", eventCount: scheduleEvents.length }
+            ? { status: scheduleResult.value.stale ? "stale" : "ok", eventCount: scheduleEvents.length }
             : { status: "error", eventCount: 0, error: scheduleResult.reason?.message || "unavailable" },
           espn: scoreboard.feedDiagnostics || [],
           successfulFeeds: scoreboard.successfulFeeds || 0,
-          requestedFeeds: feeds.length
+          requestedFeeds: feeds.length,
+          espnCache: scoreboardResult.status === "fulfilled"
+            ? (scoreboardResult.value.stale ? "stale" : scoreboardResult.value.hit ? "hit" : "miss")
+            : "unavailable",
+          theSportsDBCache: scheduleResult.status === "fulfilled"
+            ? (scheduleResult.value.stale ? "stale" : scheduleResult.value.hit ? "hit" : "miss")
+            : "unavailable"
         },
         coverageNote: "Live scores are available only for competitions covered by the ESPN scoreboard feeds. TheSportsDB supplies additional fixtures and results."
       }, 200, {
         "cache-control": "no-store",
-        "x-streamnova-scoreboard-cache": scoreboardResult.status === "fulfilled" && scoreboardResult.value.hit ? "HIT" : "MISS"
+        "x-streamnova-scoreboard-cache": scoreboardResult.status === "fulfilled" && scoreboardResult.value.hit ? "HIT" : "MISS",
+        "x-streamnova-stale-data": (scheduleResult.status === "fulfilled" && scheduleResult.value.stale) ||
+          (scoreboardResult.status === "fulfilled" && scoreboardResult.value.stale) ? "true" : "false"
       });
     } catch (error) {
       return json({ error: error?.message || "Could not load sports data.", events: [] }, 502);

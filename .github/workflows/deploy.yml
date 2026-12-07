@@ -1,6 +1,8 @@
-name: Verify StreamNova build
+name: StreamNova tests and build
 on:
   push:
+    branches: [main, test-foundation]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -8,11 +10,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: streamnova-build
+  group: streamnova-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,4 +22,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      - run: npm run test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
       - run: npm run build
