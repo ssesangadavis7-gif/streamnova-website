@@ -181,9 +181,13 @@ async function cachedJSON(cache, key, maxAgeSeconds, loader) {
   return { value, hit: false };
 }
 
+function normaliseTeamKey(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
 function eventKey(event) {
   const teams = [event.homeTeam, event.awayTeam]
-    .map(value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, ""))
+    .map(normaliseTeamKey)
     .filter(Boolean)
     .sort();
   const identity = teams.length
@@ -198,13 +202,34 @@ export function mergeEvents(scheduleEvents, scoreboardEvents) {
   for (const event of scoreboardEvents) {
     const key = eventKey(event);
     const previous = byKey.get(key);
-    byKey.set(key, previous ? {
+    if (!previous) {
+      byKey.set(key, event);
+      continue;
+    }
+
+    const reversed =
+      normaliseTeamKey(previous.homeTeam) &&
+      normaliseTeamKey(previous.awayTeam) &&
+      normaliseTeamKey(previous.homeTeam) === normaliseTeamKey(event.awayTeam) &&
+      normaliseTeamKey(previous.awayTeam) === normaliseTeamKey(event.homeTeam);
+
+    byKey.set(key, reversed ? {
+      ...previous,
+      ...event,
+      homeTeam: previous.homeTeam,
+      awayTeam: previous.awayTeam,
+      homeScore: event.awayScore ?? previous.homeScore ?? null,
+      awayScore: event.homeScore ?? previous.awayScore ?? null,
+      homeTeamLogo: event.awayTeamLogo || previous.homeTeamLogo || "",
+      awayTeamLogo: event.homeTeamLogo || previous.awayTeamLogo || "",
+      thumbnail: event.thumbnail || previous.thumbnail || ""
+    } : {
       ...previous,
       ...event,
       homeTeamLogo: event.homeTeamLogo || previous.homeTeamLogo || "",
       awayTeamLogo: event.awayTeamLogo || previous.awayTeamLogo || "",
       thumbnail: event.thumbnail || previous.thumbnail || ""
-    } : event);
+    });
   }
   return [...byKey.values()];
 }
