@@ -27,8 +27,8 @@ const espnEvent = {
       displayClock: '32:14'
     },
     competitors: [
-      { homeAway: 'home', score: '1', team: { displayName: 'Arsenal' } },
-      { homeAway: 'away', score: '0', team: { displayName: 'Chelsea' } }
+      { homeAway: 'home', score: '1', team: { displayName: 'Arsenal', logo: 'https://images.example.test/arsenal.svg' } },
+      { homeAway: 'away', score: '0', team: { displayName: 'Chelsea', logos: [{ href: 'https://images.example.test/chelsea.svg', rel: ['default'] }] } }
     ],
     venue: { fullName: 'Emirates Stadium', address: { country: 'England' } }
   }]
@@ -75,6 +75,8 @@ describe('provider normalisation', () => {
       strLeague: 'English Premier League',
       strHomeTeam: 'Arsenal',
       strAwayTeam: 'Chelsea',
+      strHomeTeamBadge: 'https://images.example.test/arsenal.png',
+      strAwayTeamBadge: 'https://images.example.test/chelsea.png',
       intHomeScore: 0,
       intAwayScore: 2,
       dateEvent: '2026-12-08',
@@ -86,6 +88,8 @@ describe('provider normalisation', () => {
       sport: 'Football',
       homeTeam: 'Arsenal',
       awayTeam: 'Chelsea',
+      homeTeamLogo: 'https://images.example.test/arsenal.png',
+      awayTeamLogo: 'https://images.example.test/chelsea.png',
       homeScore: 0,
       awayScore: 2,
       thumbnail: 'https://images.example.test/event.jpg',
@@ -104,6 +108,8 @@ describe('provider normalisation', () => {
       league: 'Premier League',
       homeTeam: 'Arsenal',
       awayTeam: 'Chelsea',
+      homeTeamLogo: 'https://images.example.test/arsenal.svg',
+      awayTeamLogo: 'https://images.example.test/chelsea.svg',
       homeScore: '1',
       awayScore: '0',
       status: 'Live',
@@ -159,6 +165,33 @@ describe('event merging', () => {
       homeScore: '2',
       awayScore: '1',
       status: 'Final'
+    });
+  });
+
+  it('preserves schedule images when the scoreboard provider has no logo URLs', () => {
+    const schedule = [{
+      sport: 'Football',
+      date: '2026-12-08',
+      homeTeam: 'Arsenal',
+      awayTeam: 'Chelsea',
+      homeTeamLogo: 'https://images.example.test/arsenal.png',
+      awayTeamLogo: 'https://images.example.test/chelsea.png',
+      thumbnail: 'https://images.example.test/match.jpg'
+    }];
+    const scoreboard = [{
+      sport: 'Football',
+      date: '2026-12-08',
+      homeTeam: 'Chelsea',
+      awayTeam: 'Arsenal',
+      homeTeamLogo: '',
+      awayTeamLogo: '',
+      thumbnail: ''
+    }];
+
+    expect(mergeEvents(schedule, scoreboard)[0]).toMatchObject({
+      homeTeamLogo: 'https://images.example.test/arsenal.png',
+      awayTeamLogo: 'https://images.example.test/chelsea.png',
+      thumbnail: 'https://images.example.test/match.jpg'
     });
   });
 
