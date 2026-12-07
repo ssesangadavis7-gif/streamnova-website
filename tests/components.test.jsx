@@ -81,7 +81,7 @@ describe('EventCard score handling', () => {
     delete eventWithoutScores.homeScore;
     delete eventWithoutScores.awayScore;
     render(<EventCard event={eventWithoutScores} saved={false} onDetails={vi.fn()} onSave={vi.fn()} />);
-    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.getAllByText('—')).toHaveLength(2);
     expect(screen.getByText('vs')).not.toBeTruthy();
   });
 });
