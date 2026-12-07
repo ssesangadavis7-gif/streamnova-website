@@ -4,11 +4,14 @@ Responsive React + Vite sports information and authorised-stream player, deploye
 
 ## Local development
 
-Requires Node.js 20.19+ and npm.
+Requires Node.js 22.12+ and npm.
 
 ```bash
 npm install
 npm run dev
+
+# Run the automated test suite
+npm run test
 ```
 
 ## Production build
@@ -23,6 +26,7 @@ npx wrangler deploy
 - Real sports event schedule data from TheSportsDB's public v1 Schedule Day endpoint.
 - Sport and date filters, team/competition search, event status, and scores when the provider returns them.
 - Refreshes event information periodically; availability and coverage depend on TheSportsDB.
+- Automated unit and Worker API tests run before the production build in GitHub Actions.
 - Saved events stored in the browser.
 - Import a user's own M3U/M3U8 playlist and play compatible HLS streams in the browser.
 - Data Saver playback buffer settings.
