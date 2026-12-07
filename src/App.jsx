@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
+import dashjs from 'dashjs';
 
 
 const ESPN_BROWSER_FEEDS = [
@@ -105,6 +106,7 @@ export default function App() {
   const [toast,setToast] = useState('');
   const videoRef = useRef(null);
   const hlsRef = useRef(null);
+  const dashRef = useRef(null);
   const [isPlaying,setIsPlaying] = useState(false);
 
   useEffect(()=>{localStorage.setItem('sn-saved',JSON.stringify(saved))},[saved]);
@@ -182,20 +184,29 @@ export default function App() {
     setTimeout(()=>{
       const video=videoRef.current;if(!video)return;
       if(hlsRef.current){hlsRef.current.destroy();hlsRef.current=null;}
-      if(Hls.isSupported()){
+      if(dashRef.current){dashRef.current.reset();dashRef.current=null;}
+      const streamUrl=channel.url.split('?')[0].toLowerCase();
+      if(streamUrl.endsWith('.mpd')){
+        const player=dashjs.MediaPlayer().create();
+        dashRef.current=player;
+        player.updateSettings({streaming:{buffer:{bufferTimeDefault:saver?8:20,bufferTimeAtTopQuality:saver?12:30}}});
+        player.initialize(video,channel.url,true);
+        player.on(dashjs.MediaPlayer.events.PLAYBACK_STARTED,()=>setIsPlaying(true));
+        player.on(dashjs.MediaPlayer.events.ERROR,()=>setToast('DASH playback failed. Check the source and its browser playback permissions.'));
+      } else if(Hls.isSupported() && streamUrl.endsWith('.m3u8')){
         const hls=new Hls({capLevelToPlayerSize:true, maxBufferLength:saver?12:30, maxMaxBufferLength:saver?24:60, startLevel:saver?0:-1});
         hlsRef.current=hls;hls.loadSource(channel.url);hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().then(()=>setIsPlaying(true)).catch(()=>{}));
         hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)setToast('Playback failed. Check that the source is active and permits browser playback.');});
-      } else if(video.canPlayType('application/vnd.apple.mpegurl')) {
+      } else if(video.canPlayType('application/vnd.apple.mpegurl')){
         video.src=channel.url;video.play().then(()=>setIsPlaying(true)).catch(()=>{});
       } else {
-        video.src=channel.url;video.play().then(()=>setIsPlaying(true)).catch(()=>setToast('This browser cannot play this stream format.'));
+        video.src=channel.url;video.play().then(()=>setIsPlaying(true)).catch(()=>setToast('This browser cannot play this stream format, or the provider blocks browser playback.'));
       }
     },0);
   }
-  function closePlayer(){if(hlsRef.current){hlsRef.current.destroy();hlsRef.current=null;}if(videoRef.current){videoRef.current.pause();videoRef.current.removeAttribute('src');videoRef.current.load();}setSelected(null);setIsPlaying(false);}
-  useEffect(()=>()=>{if(hlsRef.current)hlsRef.current.destroy()},[]);
+  function closePlayer(){if(hlsRef.current){hlsRef.current.destroy();hlsRef.current=null;}if(dashRef.current){dashRef.current.reset();dashRef.current=null;}if(videoRef.current){videoRef.current.pause();videoRef.current.removeAttribute('src');videoRef.current.load();}setSelected(null);setIsPlaying(false);}
+  useEffect(()=>()=>{if(hlsRef.current)hlsRef.current.destroy();if(dashRef.current)dashRef.current.reset()},[]);
 
   return <div className="shell">
     <aside className="sidebar">
