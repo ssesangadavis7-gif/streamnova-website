@@ -186,7 +186,9 @@ export default function App() {
     if(!video) return;
     let cancelled=false;
     const url=String(selected.url||'').trim();
-    if(!/^https?:\\/\\//i.test(url)){
+    let parsedUrl;
+    try { parsedUrl=new URL(url); } catch { parsedUrl=null; }
+    if(!parsedUrl || !['http:','https:'].includes(parsedUrl.protocol)){
       setToast('This playlist entry does not contain a valid web video URL.');
       return;
     }
