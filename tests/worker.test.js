@@ -162,8 +162,10 @@ describe('event merging', () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
       id: 'espn-1',
-      homeScore: '2',
-      awayScore: '1',
+      homeTeam: 'Arsenal',
+      awayTeam: 'Chelsea',
+      homeScore: '1',
+      awayScore: '2',
       status: 'Final'
     });
   });
@@ -192,6 +194,36 @@ describe('event merging', () => {
       homeTeamLogo: 'https://images.example.test/arsenal.png',
       awayTeamLogo: 'https://images.example.test/chelsea.png',
       thumbnail: 'https://images.example.test/match.jpg'
+    });
+  });
+
+  it('swaps provider badges with the team when event ordering is reversed', () => {
+    const schedule = [{
+      sport: 'Football',
+      date: '2026-12-08',
+      homeTeam: 'Arsenal',
+      awayTeam: 'Chelsea',
+      homeTeamLogo: 'https://images.example.test/arsenal.png',
+      awayTeamLogo: 'https://images.example.test/chelsea.png'
+    }];
+    const scoreboard = [{
+      sport: 'Football',
+      date: '2026-12-08',
+      homeTeam: 'Chelsea',
+      awayTeam: 'Arsenal',
+      homeScore: '0',
+      awayScore: '3',
+      homeTeamLogo: 'https://images.example.test/chelsea-new.png',
+      awayTeamLogo: 'https://images.example.test/arsenal-new.png'
+    }];
+
+    expect(mergeEvents(schedule, scoreboard)[0]).toMatchObject({
+      homeTeam: 'Arsenal',
+      awayTeam: 'Chelsea',
+      homeScore: '3',
+      awayScore: '0',
+      homeTeamLogo: 'https://images.example.test/arsenal-new.png',
+      awayTeamLogo: 'https://images.example.test/chelsea-new.png'
     });
   });
 
