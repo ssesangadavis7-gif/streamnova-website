@@ -193,6 +193,8 @@ async function fetchTheSportsDB(date, cache, origin) {
     });
     if (!response.ok) throw new Error("TheSportsDB returned HTTP " + response.status);
     const payload = await response.json();
+    if (payload?.Message) throw new Error("TheSportsDB: " + payload.Message);
+    if (!payload || !("events" in payload)) throw new Error("TheSportsDB returned an unexpected response.");
     return Array.isArray(payload.events) ? payload.events.map(normaliseTheSportsDB) : [];
   });
 }
@@ -207,6 +209,9 @@ async function fetchESPNFeed(feed, date) {
   });
   if (!response.ok) throw new Error("HTTP " + response.status);
   const payload = await response.json();
+  if (!payload || payload.error || !Array.isArray(payload.events)) {
+    throw new Error(payload?.error?.message || "ESPN returned an unexpected scoreboard response");
+  }
   return collectESPNCompetitions(payload).map(item => normaliseESPNMatch(item, feed));
 }
 
@@ -246,13 +251,21 @@ export default {
           const feedResults = await Promise.allSettled(feeds.map(feed => fetchESPNFeed(feed, date)));
           const events = [];
           const failedSources = [];
+          const feedDiagnostics = [];
           feedResults.forEach((result, index) => {
-            if (result.status === "fulfilled") events.push(...result.value);
-            else failedSources.push(feeds[index].league + ": " + (result.reason?.message || "unavailable"));
+            if (result.status === "fulfilled") {
+              events.push(...result.value);
+              feedDiagnostics.push({ league: feeds[index].league, status: "ok", eventCount: result.value.length });
+            } else {
+              const message = result.reason?.message || "unavailable";
+              failedSources.push(feeds[index].league + ": " + message);
+              feedDiagnostics.push({ league: feeds[index].league, status: "error", eventCount: 0, error: message });
+            }
           });
           return {
             events,
             failedSources,
+            feedDiagnostics,
             successfulFeeds: feedResults.filter(result => result.status === "fulfilled").length
           };
         })
@@ -262,7 +275,7 @@ export default {
       const scoreboardResult = results[1];
       const scheduleEvents = scheduleResult.status === "fulfilled" ? scheduleResult.value.value : [];
       const scoreboard = scoreboardResult.status === "fulfilled" ? scoreboardResult.value.value : {
-        events: [], failedSources: feeds.map(feed => feed.league + ": unavailable"), successfulFeeds: 0
+        events: [], failedSources: feeds.map(feed => feed.league + ": unavailable"), feedDiagnostics: feeds.map(feed => ({ league: feed.league, status: "error", eventCount: 0, error: "Feed unavailable" })), successfulFeeds: 0
       };
 
       if (scheduleResult.status === "rejected" && scoreboard.successfulFeeds === 0) {
@@ -298,9 +311,17 @@ export default {
           eventCount: events.filter(event => event.sport === name).length
         })),
         failedSources: [
-          ...(scheduleResult.status === "rejected" ? ["TheSportsDB schedules unavailable"] : []),
+          ...(scheduleResult.status === "rejected" ? ["TheSportsDB schedules: " + (scheduleResult.reason?.message || "unavailable")] : []),
           ...(scoreboard.failedSources || [])
         ],
+        diagnostics: {
+          theSportsDB: scheduleResult.status === "fulfilled"
+            ? { status: "ok", eventCount: scheduleEvents.length }
+            : { status: "error", eventCount: 0, error: scheduleResult.reason?.message || "unavailable" },
+          espn: scoreboard.feedDiagnostics || [],
+          successfulFeeds: scoreboard.successfulFeeds || 0,
+          requestedFeeds: feeds.length
+        },
         coverageNote: "Live scores are available only for competitions covered by the ESPN scoreboard feeds. TheSportsDB supplies additional fixtures and results."
       }, 200, {
         "cache-control": "no-store",
