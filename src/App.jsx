@@ -30,7 +30,9 @@ export default function App() {
   const [coverageNote,setCoverageNote] = useState('');
   const [query,setQuery] = useState('');
   const [highlights,setHighlights] = useState([]);
+  const [highlightsRefresh,setHighlightsRefresh] = useState(0);
   const [highlightsState,setHighlightsState] = useState({ loading:false, configured:false, error:'', message:'' });
+  const [isStale,setIsStale] = useState(false);
   const [saved,setSaved] = useState(()=>{try{return JSON.parse(localStorage.getItem('sn-saved')||'[]')}catch{return[]}});
   const [saver,setSaver] = useState(()=>localStorage.getItem('sn-data-saver')==='true');
   const [playlist,setPlaylist] = useState([]);
@@ -80,11 +82,13 @@ export default function App() {
       ).length);
       setProvider(data.provider || 'Sports data providers');
       setCoverageNote(data.coverageNote || 'Sports data coverage depends on the selected competitions and provider availability.');
+      setIsStale(Boolean(data.staleData));
       setError(nextEvents.length === 0 && failures.length > 0
         ? 'Sports feeds could not return data. See provider diagnostics below for the exact errors.'
         : '');
     } catch (requestError) {
       if (controller.signal.aborted) return;
+      setIsStale(false);
       setEvents([]);
       setFailedSports([]);
       setError(requestError?.message || 'Could not load sports data. Please try again.');
@@ -120,7 +124,7 @@ export default function App() {
         setHighlightsState({ loading:false, configured:false, error:error.message || 'Highlights are unavailable.', message:'' });
       });
     return () => controller.abort();
-  },[tab]);
+  },[tab,highlightsRefresh]);
 
   // Refresh today's scoreboard automatically; historical dates stay manual.
   useEffect(()=>{
@@ -276,6 +280,7 @@ export default function App() {
           <div className="section-head filters"><h2>{tab==='Scores'?'Match results & scores':'Sports events'}</h2><div className="filter-controls"><input aria-label="Choose date" type="date" value={date} onChange={e=>setDate(e.target.value)}/><select aria-label="Filter by sport" value={sport} onChange={e=>{setSport(e.target.value);setLeague('All')}}>{SPORTS.map(s=><option key={s}>{s}</option>)}</select><select aria-label="Filter by league" value={league} onChange={e=>setLeague(e.target.value)}>{leagues.map(name=><option key={name}>{name}</option>)}</select><button onClick={loadEvents}>Refresh</button></div></div>
           <div className="sport-pills">{SPORTS.map(s=><button key={s} className={sport===s?'chosen':''} onClick={()=>setSport(s)}>{s}</button>)}</div>
           <div className="data-meta"><span>{loading?'Updating sports data…':events.length+' events · '+liveCount+' live now'}</span><span>{updatedAt?'Updated '+new Date(updatedAt).toLocaleTimeString()+' · '+provider:''}</span></div>
+          {isStale&&<div className="notice stale-data"><b>Showing cached sports data</b><p>A provider is temporarily unavailable. These results may be older than usual while StreamNova retries the live feeds.</p></div>}
           {error&&<div className="notice error"><b>Sports data unavailable</b><p>{error}</p><button onClick={loadEvents}>Try again</button></div>}
           {!loading&&!error&&visibleEvents.length===0&&<div className="empty"><h3>No events returned for this selection</h3><p>The data provider has no listed fixtures for this sport and date, or the search has no matches. Try another date or sport.</p></div>}
           <div className="cards">{visibleEvents.map(event=><EventCard key={event.id||event.eventName} event={event} saved={saved.includes(event.id)} onSave={()=>toggleSaved(event.id)} onDetails={()=>setDetailEvent(event)}/>)}</div>
@@ -284,7 +289,7 @@ export default function App() {
           {failedSports.length>0&&<details className="provider-errors"><summary>Provider diagnostics ({failedSports.length})</summary><ul>{failedSports.map((item,index)=><li key={index}>{item}</li>)}</ul></details>}
         </>}
         {tab==='Highlights'&&<section className="highlights-page">
-          <div className="section-head"><h2>Sports highlights</h2><button onClick={()=>setTab('Highlights')}>Refresh</button></div>
+          <div className="section-head"><h2>Sports highlights</h2><button onClick={()=>setHighlightsRefresh(value=>value+1)} disabled={highlightsState.loading}>Refresh</button></div>
           <p className="sub">Clips and replays from a configured media provider that confirms distribution authorisation.</p>
           {highlightsState.loading&&<div className="empty"><h3>Loading highlights…</h3><p>Checking the configured media provider.</p></div>}
           {!highlightsState.loading&&highlightsState.error&&<div className="notice error"><b>Highlights unavailable</b><p>{highlightsState.error}</p></div>}
