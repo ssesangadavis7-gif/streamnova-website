@@ -38,13 +38,13 @@ function json(data, status = 200, extraHeaders = {}) {
   });
 }
 
-function validDate(value) {
+export function validDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return false;
   const parsed = new Date(value + "T00:00:00.000Z");
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-function normaliseTheSportsDB(event) {
+export function normaliseTheSportsDB(event) {
   return {
     id: event.idEvent ? "tsdb-" + event.idEvent : "",
     sport: SPORT_NAMES[event.strSport] || event.strSport || "Other",
@@ -67,7 +67,7 @@ function normaliseTheSportsDB(event) {
   };
 }
 
-function collectESPNCompetitions(payload) {
+export function collectESPNCompetitions(payload) {
   const matches = [];
   for (const event of payload?.events || []) {
     let found = false;
@@ -97,7 +97,7 @@ function competitorName(item) {
     "";
 }
 
-function normaliseESPNMatch(item, feed) {
+export function normaliseESPNMatch(item, feed) {
   const event = item.event;
   const competition = item.competition;
   const competitors = Array.isArray(competition.competitors) ? competition.competitors : [];
@@ -171,7 +171,7 @@ function eventKey(event) {
   return event.sport + "|" + event.date + "|" + identity;
 }
 
-function mergeEvents(scheduleEvents, scoreboardEvents) {
+export function mergeEvents(scheduleEvents, scoreboardEvents) {
   const byKey = new Map();
   for (const event of scheduleEvents) byKey.set(eventKey(event), event);
   for (const event of scoreboardEvents) {
