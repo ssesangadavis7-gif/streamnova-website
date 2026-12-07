@@ -18,3 +18,23 @@
 .match-facts dt{color:var(--muted);font-size:9px;margin-bottom:5px}
 .match-facts dd{margin:0;font-size:11px;overflow-wrap:anywhere}
 @media(max-width:600px){.match-facts{grid-template-columns:1fr}.match-scoreline{gap:6px}.team-badge{width:32px;height:32px;flex-basis:32px}.team-line{gap:7px}}
+
+
+/* League browsing, authorised highlights and player controls */
+.filter-controls select{max-width:220px}
+.highlights-page{margin-top:10px}
+.highlight-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+.highlight-card{background:#121625;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}
+.highlight-thumb{width:100%;aspect-ratio:16/9;position:relative;display:grid;place-items:center;background:#171a2b;border:0;padding:0;overflow:hidden}
+.highlight-thumb img{width:100%;height:100%;object-fit:cover}
+.highlight-thumb span{position:absolute;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:#151326cc;color:#fff;font-size:18px;padding-left:3px}
+.highlight-copy{display:grid;gap:7px;padding:13px 13px 7px}
+.highlight-copy b{font-size:12px;line-height:1.4}
+.highlight-copy small{font-size:9px;color:var(--muted);line-height:1.5}
+.highlight-play{margin:7px 13px 13px;background:#302348;border:1px solid #a98bff55;border-radius:6px;padding:8px 10px;font-size:10px}
+.player-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}
+.player-tools label{font-size:10px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.player-tools select{background:#171a2b;color:white;border:1px solid var(--line);border-radius:6px;padding:7px;font-size:10px}
+.player-tools button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:1000px){.highlight-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.highlight-grid{grid-template-columns:1fr}.filter-controls select{max-width:160px}}
