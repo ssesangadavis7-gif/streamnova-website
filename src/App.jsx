@@ -25,6 +25,7 @@ export default function App() {
   const [updatedAt,setUpdatedAt] = useState('');
   const [liveCount,setLiveCount] = useState(0);
   const [provider,setProvider] = useState('');
+  const [coverageNote,setCoverageNote] = useState('');
   const [query,setQuery] = useState('');
   const [saved,setSaved] = useState(()=>{try{return JSON.parse(localStorage.getItem('sn-saved')||'[]')}catch{return[]}});
   const [saver,setSaver] = useState(()=>localStorage.getItem('sn-data-saver')==='true');
@@ -49,10 +50,11 @@ export default function App() {
       if(!response.ok) throw new Error(data.error || 'Sports data is temporarily unavailable.');
       setEvents(Array.isArray(data.events)?data.events:[]);
       setSportResults(data.sportResults||[]);
-      setFailedSports(data.failedSports||[]);
+      setFailedSports(Array.isArray(data.failedSources)?data.failedSources:[]);
       setUpdatedAt(data.updatedAt||new Date().toISOString());
       setLiveCount(Number(data.liveCount)||0);
       setProvider(data.provider||'Sports data providers');
+      setCoverageNote(data.coverageNote||'');
     } catch(e) {
       setEvents([]);setSportResults([]);setFailedSports([]);
       setError(e.message || 'Could not load sports data. Please try again.');
@@ -136,7 +138,8 @@ export default function App() {
           {!loading&&!error&&visibleEvents.length===0&&<div className="empty"><h3>No events returned for this selection</h3><p>The data provider has no listed fixtures for this sport and date, or the search has no matches. Try another date or sport.</p></div>}
           <div className="cards">{visibleEvents.map(event=><EventCard key={event.id||event.eventName} event={event} saved={saved.includes(event.id)} onSave={()=>toggleSaved(event.id)}/>)}</div>
           {failedSports.length>0&&<p className="note">Data could not be retrieved for: {failedSports.join(', ')}.</p>}
-          <p className="note">Sources: ESPN scoreboard feeds and TheSportsDB schedules. Coverage varies by competition; today's scores refresh every 60 seconds. Broadcast video is not included.</p>
+          <p className="note">{coverageNote||'Sources: ESPN scoreboard feeds and TheSportsDB schedules. Coverage varies by competition; today’s scores refresh every 60 seconds.'} Broadcast video is not included.</p>
+          {failedSports.length>0&&<details className="provider-errors"><summary>Provider diagnostics ({failedSports.length})</summary><ul>{failedSports.map((item,index)=><li key={index}>{item}</li>)}</ul></details>}
         </>}
         {tab==='Live TV'&&<><div className="section-head"><h2>Your TV playlist</h2></div><div className="help"><h3>Import your M3U / M3U8 playlist</h3><p>Select a playlist from a broadcaster or service you are authorised to access. StreamNova does not include pirated channel lists or built-in broadcasts.</p><input type="file" accept=".m3u,.m3u8,.txt" onChange={e=>importPlaylist(e.target.files?.[0])}/>{playlistName&&<p>Loaded: {playlistName}</p>}</div><div className="channels">{playlist.map(c=><article key={c.id}><div className="channel-logo">{c.logo?<img src={c.logo} alt=""/>:c.name.slice(0,2).toUpperCase()}</div><div className="channel-info"><b>{c.name}</b><small>{c.group}</small></div><button onClick={()=>playChannel(c)}>Play</button></article>)}</div>{playlist.length===0&&<div className="empty"><h3>No playlist imported</h3><p>Your authorised channels will appear here after you import a playlist.</p></div>}</>}
         {tab==='My List'&&<><h2 className="section-title">Saved events</h2><div className="cards">{events.filter(e=>saved.includes(e.id)).map(e=><EventCard key={e.id} event={e} saved onSave={()=>toggleSaved(e.id)}/>)}</div>{saved.length===0&&<div className="empty"><h3>Your saved list is empty</h3><p>Save an event from the sports schedule to find it here.</p></div>}</>}
