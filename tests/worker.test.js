@@ -333,6 +333,78 @@ describe('Worker API', () => {
     });
   });
 
+  it('serves an unconfigured highlights response without attempting an upstream request', async () => {
+    const cache = makeMemoryCache();
+    vi.stubGlobal('caches', { default: cache });
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await worker.fetch(
+      new Request('https://streamnova.test/api/highlights'),
+      {}
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      configured:false,
+      provider:'',
+      highlights:[],
+      message:'No authorised highlights provider has been configured yet.'
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-GET requests to the highlights endpoint', async () => {
+    const response = await worker.fetch(
+      new Request('https://streamnova.test/api/highlights', { method:'POST' }),
+      {}
+    );
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET');
+  });
+
+  it('loads only authorised HTTPS highlights from a configured provider', async () => {
+    const cache = makeMemoryCache();
+    vi.stubGlobal('caches', { default: cache });
+    const fetchMock = vi.fn(async (input, init) => {
+      expect(new URL(input).href).toBe('https://media.example.test/api/highlights');
+      expect(init.headers.authorization).toBe('Bearer test-token');
+      return new Response(JSON.stringify({
+        authorized:true,
+        provider:'Example Sports Media',
+        highlights:[
+          {
+            id:'allowed-clip',
+            authorized:true,
+            title:'Final whistle highlights',
+            videoUrl:'https://media.example.test/video/clip.m3u8',
+            thumbnail:'https://images.example.test/clip.jpg'
+          },
+          {
+            id:'blocked-clip',
+            authorized:false,
+            title:'Unverified clip',
+            videoUrl:'https://media.example.test/video/private.m3u8',
+            thumbnail:'https://images.example.test/private.jpg'
+          }
+        ]
+      }), { status:200, headers:{'content-type':'application/json'} });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await loadHighlights({
+      MEDIA_PROVIDER_URL:'https://media.example.test/api/highlights',
+      MEDIA_PROVIDER_TOKEN:'test-token'
+    }, cache, 'https://streamnova.test');
+
+    expect(result.configured).toBe(true);
+    expect(result.provider).toBe('Example Sports Media');
+    expect(result.highlights).toHaveLength(1);
+    expect(result.highlights[0].id).toBe('allowed-clip');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects invalid dates before accessing cache or providers', async () => {
     const response = await worker.fetch(
       new Request('https://streamnova.test/api/events?date=2026-02-30&sport=Football'),
