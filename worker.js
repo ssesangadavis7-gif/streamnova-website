@@ -26,6 +26,23 @@ const ESPN_FEEDS = [
   { sport: "Rugby", league: "Six Nations", path: "rugby/180659" }
 ];
 
+function safeImageUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  try {
+    const parsed = new URL(value.trim());
+    return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function teamLogo(team) {
+  const preferred = team?.logos?.find(item =>
+    Array.isArray(item.rel) && (item.rel.includes("default") || item.rel.includes("crest"))
+  )?.href;
+  return safeImageUrl(team?.logo || preferred || team?.logos?.[0]?.href || "");
+}
+
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -52,6 +69,8 @@ export function normaliseTheSportsDB(event) {
     league: event.strLeague || "",
     homeTeam: event.strHomeTeam || "",
     awayTeam: event.strAwayTeam || "",
+    homeTeamLogo: safeImageUrl(event.strHomeTeamBadge || event.strHomeTeamLogo || ""),
+    awayTeamLogo: safeImageUrl(event.strAwayTeamBadge || event.strAwayTeamLogo || ""),
     homeScore: event.intHomeScore ?? null,
     awayScore: event.intAwayScore ?? null,
     status: event.strStatus || (event.intHomeScore != null ? "Result available" : "Scheduled"),
@@ -124,6 +143,8 @@ export function normaliseESPNMatch(item, feed) {
     league: event.league?.name || competition.league?.name || feed.league,
     homeTeam: competitorName(home),
     awayTeam: competitorName(away),
+    homeTeamLogo: teamLogo(home?.team || home),
+    awayTeamLogo: teamLogo(away?.team || away),
     homeScore: home?.score ?? null,
     awayScore: away?.score ?? null,
     status,
@@ -177,7 +198,13 @@ export function mergeEvents(scheduleEvents, scoreboardEvents) {
   for (const event of scoreboardEvents) {
     const key = eventKey(event);
     const previous = byKey.get(key);
-    byKey.set(key, previous ? { ...previous, ...event } : event);
+    byKey.set(key, previous ? {
+      ...previous,
+      ...event,
+      homeTeamLogo: event.homeTeamLogo || previous.homeTeamLogo || "",
+      awayTeamLogo: event.awayTeamLogo || previous.awayTeamLogo || "",
+      thumbnail: event.thumbnail || previous.thumbnail || ""
+    } : event);
   }
   return [...byKey.values()];
 }
