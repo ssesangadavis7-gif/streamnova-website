@@ -227,7 +227,7 @@ export default function App() {
 function TeamBadge({ name, logo }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [logo]);
-  const initials = String(name || '?').trim().split(/\\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  const initials = String(name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   return <div className="team-badge" aria-label={name || 'Team'}>
     {logo && !failed
       ? <img src={logo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
