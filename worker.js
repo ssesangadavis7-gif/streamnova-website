@@ -64,6 +64,8 @@ function normaliseTheSportsDB(event) {
     thumbnail: event.strEventThumb || event.strThumb || "",
     season: event.strSeason || "",
     dataSource: "TheSportsDB",
+    providerEventId: event.idEvent ? String(event.idEvent) : "",
+    providerLeagueId: event.idLeague ? String(event.idLeague) : "",
     providerEventId: event.idEvent ? String(event.idEvent) : ""
   };
 }
@@ -121,20 +123,51 @@ function normaliseESPNDetail(payload) {
   };
 }
 
-function normaliseTheSportsDBDetail(event) {
-  const home = splitLineup(event?.strHomeLineup);
-  const away = splitLineup(event?.strAwayLineup);
-  const playerGroups = [];
-  if (home.length) playerGroups.push({
-    team: event?.strHomeTeam || "Home",
-    formation: event?.strHomeFormation || "",
-    players: home.map(name => ({ name, position: "", jersey: "", starter: true }))
-  });
-  if (away.length) playerGroups.push({
-    team: event?.strAwayTeam || "Away",
-    formation: event?.strAwayFormation || "",
-    players: away.map(name => ({ name, position: "", jersey: "", starter: true }))
-  });
+function getProviderArray(payload, keys) {
+  for (const key of keys) {
+    if (Array.isArray(payload?.[key])) return payload[key];
+  }
+  return [];
+}
+
+function normaliseTheSportsDBDetail(event, lineupPayload, timelinePayload, statsPayload, tvPayload) {
+  const lineup = getProviderArray(lineupPayload, ["lineup", "lineups"]);
+  const groups = new Map();
+  for (const player of lineup) {
+    const teamName = player?.strTeam || (String(player?.strHome || "").toLowerCase() === "yes" ? event?.strHomeTeam : event?.strAwayTeam) || "Team";
+    if (!groups.has(teamName)) groups.set(teamName, []);
+    groups.get(teamName).push({
+      name: player?.strPlayer || "Player",
+      position: player?.strPosition || "",
+      jersey: player?.intSquadNumber ?? "",
+      starter: !/yes|true|1/i.test(String(player?.strSubstitute || ""))
+    });
+  }
+  const playerGroups = [...groups.entries()].map(([team, players]) => ({ team, players }));
+
+  const rawStats = getProviderArray(statsPayload, ["eventstats", "statistics", "stats"]);
+  const homeStats = [];
+  const awayStats = [];
+  for (const stat of rawStats) {
+    const label = stat?.strStat || stat?.strStatistic || "Statistic";
+    if (stat?.intHome !== undefined && stat?.intHome !== null) homeStats.push({ label, value: stat.intHome });
+    if (stat?.intAway !== undefined && stat?.intAway !== null) awayStats.push({ label, value: stat.intAway });
+  }
+  const teams = [];
+  if (homeStats.length) teams.push({ name: event?.strHomeTeam || "Home", statistics: homeStats });
+  if (awayStats.length) teams.push({ name: event?.strAwayTeam || "Away", statistics: awayStats });
+
+  const rawTimeline = getProviderArray(timelinePayload, ["timeline", "events"]);
+  const scoringPlays = rawTimeline.map(item => ({
+    text: [item?.strTimeline, item?.strTimelineDetail, item?.strPlayer, item?.strAssist].filter(Boolean).join(" · "),
+    time: [item?.intTime ? item.intTime + "'" : "", item?.strPeriod || ""].filter(Boolean).join(" "),
+    team: item?.strTeam || "",
+    score: ""
+  })).filter(item => item.text);
+
+  const rawTV = getProviderArray(tvPayload, ["tvs", "tv", "channels"]);
+  const broadcasts = rawTV.map(item => item?.strChannel || item?.strName || "").filter(Boolean);
+
   return {
     provider: "TheSportsDB",
     gameInfo: {
@@ -142,13 +175,31 @@ function normaliseTheSportsDBDetail(event) {
       city: event?.strCity || "",
       country: event?.strCountry || "",
       attendance: event?.intSpectators || null,
-      referee: event?.strReferee || ""
+      referee: event?.strOfficial || ""
     },
-    teams: [],
+    teams,
     playerGroups,
-    broadcasts: splitLineup(event?.strTVStation),
-    scoringPlays: []
+    broadcasts,
+    scoringPlays
   };
+}
+
+function normaliseTheSportsDBStandings(payload) {
+  const table = getProviderArray(payload, ["table", "standings"]);
+  const entries = table.map(row => ({
+    team: row?.strTeam || row?.strTeamName || "Team",
+    stats: [
+      { name: "played", value: row?.intPlayed ?? "—" },
+      { name: "wins", value: row?.intWin ?? "—" },
+      { name: "losses", value: row?.intLoss ?? "—" },
+      { name: "draws", value: row?.intDraw ?? "—" },
+      { name: "goalsfor", value: row?.intGoalsFor ?? "—" },
+      { name: "goalsagainst", value: row?.intGoalsAgainst ?? "—" },
+      { name: "goaldifference", value: row?.intGoalDifference ?? "—" },
+      { name: "points", value: row?.intPoints ?? "—" }
+    ]
+  }));
+  return { provider: "TheSportsDB", groups: entries.length ? [{ name: "League table", entries }] : [] };
 }
 
 function normaliseStandings(payload) {
@@ -352,16 +403,29 @@ export default {
           return json(normaliseESPNDetail(await response.json()));
         }
         if (source === "tsdb") {
-          const upstream = new URL("https://www.thesportsdb.com/api/v1/json/123/lookupevent.php");
-          upstream.searchParams.set("id", id);
-          const response = await fetch(upstream.toString(), {
-            headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000)
-          });
-          if (!response.ok) return json({ error: "TheSportsDB match details are unavailable (HTTP " + response.status + ")." }, 502);
-          const payload = await response.json();
-          const event = Array.isArray(payload?.events) ? payload.events[0] : null;
-          if (!event) return json({ error: "The provider has no additional details for this event." }, 404);
-          return json(normaliseTheSportsDBDetail(event));
+          const base = "https://www.thesportsdb.com/api/v1/json/123/";
+          const lookup = async (file, parameter, value) => {
+            const upstream = new URL(base + file);
+            upstream.searchParams.set(parameter, value);
+            const response = await fetch(upstream.toString(), {
+              headers: { accept: "application/json" },
+              signal: AbortSignal.timeout(10000)
+            });
+            if (!response.ok) throw new Error(file + " returned HTTP " + response.status);
+            return response.json();
+          };
+          const results = await Promise.allSettled([
+            lookup("lookupevent.php", "id", id),
+            lookup("lookuplineup.php", "id", id),
+            lookup("lookuptimeline.php", "id", id),
+            lookup("lookupeventstats.php", "id", id),
+            lookup("lookuptv.php", "id", id)
+          ]);
+          const basePayload = results[0].status === "fulfilled" ? results[0].value : null;
+          const event = Array.isArray(basePayload?.events) ? basePayload.events[0] : null;
+          if (!event) return json({ error: "TheSportsDB has no additional details for this event." }, 404);
+          const valueAt = index => results[index].status === "fulfilled" ? results[index].value : {};
+          return json(normaliseTheSportsDBDetail(event, valueAt(1), valueAt(2), valueAt(3), valueAt(4)));
         }
         return json({ error: "Unsupported match detail provider." }, 400);
       } catch (error) {
@@ -371,10 +435,21 @@ export default {
 
     if (url.pathname === "/api/standings") {
       if (request.method !== "GET") return json({ error: "Method not allowed" }, 405, { allow: "GET" });
+      const source = (url.searchParams.get("source") || "espn").toLowerCase();
       const leaguePath = url.searchParams.get("league") || "";
-      const feed = ESPN_FEEDS.find(item => item.path === leaguePath);
-      if (!feed) return json({ error: "Standings are unavailable for this competition." }, 400);
       try {
+        if (source === "tsdb") {
+          if (!/^\d{1,12}$/.test(leaguePath)) return json({ error: "A valid league ID is required for TheSportsDB standings." }, 400);
+          const upstream = new URL("https://www.thesportsdb.com/api/v1/json/123/lookuptable.php");
+          upstream.searchParams.set("l", leaguePath);
+          const response = await fetch(upstream.toString(), {
+            headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000)
+          });
+          if (!response.ok) return json({ error: "TheSportsDB standings are unavailable (HTTP " + response.status + ")." }, 502);
+          return json(normaliseTheSportsDBStandings(await response.json()));
+        }
+        const feed = ESPN_FEEDS.find(item => item.path === leaguePath);
+        if (!feed) return json({ error: "Standings are unavailable for this competition." }, 400);
         const upstream = new URL("https://site.api.espn.com/apis/v2/sports/" + feed.path + "/standings");
         const response = await fetch(upstream.toString(), {
           headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000)
