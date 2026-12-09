@@ -54,7 +54,7 @@ export default function MatchCentre({ event, onClose }) {
 
   useEffect(() => {
     let cancelled = false;
-    if (tab !== 'Standings' || standings || standingsLoading) return () => { cancelled = true; };
+    if (tab !== 'Standings' || standings) return () => { cancelled = true; };
     if (source !== 'espn' || !leaguePath) {
       setStandingsError('League standings are not supplied for this event by the current provider.');
       return () => { cancelled = true; };
@@ -71,7 +71,7 @@ export default function MatchCentre({ event, onClose }) {
       .catch(error => { if (!cancelled) setStandingsError(error.message || 'Standings are unavailable.'); })
       .finally(() => { if (!cancelled) setStandingsLoading(false); });
     return () => { cancelled = true; };
-  }, [tab, standings, standingsLoading, source, leaguePath]);
+  }, [tab, source, leaguePath]);
 
   useEffect(() => {
     const onKeyDown = keyEvent => { if (keyEvent.key === 'Escape') onClose(); };
