@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import dashjs from 'dashjs';
+import MatchCentre from './MatchCentre.jsx';
 
 
 const ESPN_BROWSER_FEEDS = [
@@ -49,6 +50,8 @@ async function loadESPNInBrowser(date, selectedSport) {
         venue: venue.fullName || '',
         country: venue.address?.country || '',
         dataSource: 'ESPN',
+        providerEventId: String(competition.id || event.id || ''),
+        providerLeaguePath: feed.path,
         isLive: live
       };
     }));
@@ -103,6 +106,7 @@ export default function App() {
   const [playlist,setPlaylist] = useState([]);
   const [playlistName,setPlaylistName] = useState('');
   const [selected,setSelected] = useState(null);
+  const [matchEvent,setMatchEvent] = useState(null);
   const [toast,setToast] = useState('');
   const videoRef = useRef(null);
   const hlsRef = useRef(null);
@@ -260,23 +264,24 @@ export default function App() {
           <div className="data-meta"><span>{loading?'Updating sports data…':events.length+' events · '+liveCount+' live now'}</span><span>{updatedAt?'Updated '+new Date(updatedAt).toLocaleTimeString()+' · '+provider:''}</span></div>
           {error&&<div className="notice error"><b>Sports data unavailable</b><p>{error}</p><button onClick={loadEvents}>Try again</button></div>}
           {!loading&&!error&&visibleEvents.length===0&&<div className="empty"><h3>No events returned for this selection</h3><p>The data provider has no listed fixtures for this sport and date, or the search has no matches. Try another date or sport.</p></div>}
-          <div className="cards">{visibleEvents.map(event=><EventCard key={event.id||event.eventName} event={event} saved={saved.includes(event.id)} onSave={()=>toggleSaved(event.id)}/>)}</div>
+          <div className="cards">{visibleEvents.map(event=><EventCard key={event.id||event.eventName} event={event} saved={saved.includes(event.id)} onSave={()=>toggleSaved(event.id)} onDetails={()=>setMatchEvent(event)}/>)}</div>
           {failedSports.length>0&&<p className="note">Data could not be retrieved for: {failedSports.join(', ')}.</p>}
           <p className="note">{coverageNote||'Sources: ESPN scoreboard feeds and TheSportsDB schedules. Coverage varies by competition; today’s scores refresh every 60 seconds.'} Broadcast video is not included.</p>
           {failedSports.length>0&&<details className="provider-errors"><summary>Provider diagnostics ({failedSports.length})</summary><ul>{failedSports.map((item,index)=><li key={index}>{item}</li>)}</ul></details>}
         </>}
         {tab==='Live TV'&&<><div className="section-head"><h2>Your TV playlist</h2></div><div className="help"><h3>Import your M3U / M3U8 playlist</h3><p>Select a playlist from a broadcaster or service you are authorised to access. StreamNova does not include pirated channel lists or built-in broadcasts.</p><input type="file" accept=".m3u,.m3u8,.txt" onChange={e=>importPlaylist(e.target.files?.[0])}/>{playlistName&&<p>Loaded: {playlistName}</p>}</div><div className="channels">{playlist.map(c=><article key={c.id}><div className="channel-logo">{c.logo?<img src={c.logo} alt=""/>:c.name.slice(0,2).toUpperCase()}</div><div className="channel-info"><b>{c.name}</b><small>{c.group}</small></div><button onClick={()=>playChannel(c)}>Play</button></article>)}</div>{playlist.length===0&&<div className="empty"><h3>No playlist imported</h3><p>Your authorised channels will appear here after you import a playlist.</p></div>}</>}
-        {tab==='My List'&&<><h2 className="section-title">Saved events</h2><div className="cards">{events.filter(e=>saved.includes(e.id)).map(e=><EventCard key={e.id} event={e} saved onSave={()=>toggleSaved(e.id)}/>)}</div>{saved.length===0&&<div className="empty"><h3>Your saved list is empty</h3><p>Save an event from the sports schedule to find it here.</p></div>}</>}
+        {tab==='My List'&&<><h2 className="section-title">Saved events</h2><div className="cards">{events.filter(e=>saved.includes(e.id)).map(e=><EventCard key={e.id} event={e} saved onSave={()=>toggleSaved(e.id)} onDetails={()=>setMatchEvent(e)}/>)}</div>{saved.length===0&&<div className="empty"><h3>Your saved list is empty</h3><p>Save an event from the sports schedule to find it here.</p></div>}</>}
         {tab==='Help'&&<div className="help"><h2>Help & information</h2><p>Match schedules and scores come from TheSportsDB. Data availability varies by sport and event. This website does not include licensed live TV feeds. Import an authorised playlist to play streams you have permission to access.</p><p>For broadcast distribution, StreamNova must obtain permission from the relevant rights holders. A public schedule does not grant video-streaming rights.</p></div>}
         <footer>© {new Date().getFullYear()} StreamNova <span>Sports data by TheSportsDB · Broadcasts require authorisation</span></footer>
       </section>
     </main>
     {selected&&<div className="overlay"><section className="modal"><button className="close" onClick={closePlayer}>×</button><h2>{selected.name}</h2><video ref={videoRef} controls playsInline autoPlay/><p>{isPlaying?'Playing selected playlist source.':'If playback does not start, the source may be offline, unsupported or restricted by its provider.'}</p><button className="secondary" onClick={closePlayer}>Close player</button></section></div>}
+    {matchEvent&&<MatchCentre event={matchEvent} onClose={()=>setMatchEvent(null)}/>}
     {toast&&<div className="toast">{toast}</div>}
   </div>;
 }
 
-function EventCard({event,saved,onSave}) {
+function EventCard({event,saved,onSave,onDetails}) {
   const hasScore=scoreExists(event);
   const live=/live|in progress|1st half|2nd half|quarter|period/i.test(event.status+' '+event.progress);
   const status=event.status|| (hasScore?'Result available':'Scheduled');
@@ -285,6 +290,7 @@ function EventCard({event,saved,onSave}) {
     <div className="league">{event.league||'Competition not supplied'}</div>
     <div className="teams"><div><b>{event.homeTeam||event.eventName||'Event'}</b><strong>{hasScore?event.homeScore:'—'}</strong></div><div><b>{event.awayTeam||''}</b><strong>{hasScore?event.awayScore:'—'}</strong></div></div>
     <div className="event-foot"><span>{event.date} · {formatTime(event)}</span><button onClick={onSave}>{saved?'♥ Saved':'♡ Save'}</button></div>
+    <button className="match-centre-link" onClick={onDetails}>Match centre ↗</button>
     {event.venue&&<div className="venue">{event.venue}{event.country?' · '+event.country:''}</div>}
   </article>;
 }

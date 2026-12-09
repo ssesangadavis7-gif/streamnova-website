@@ -22,9 +22,11 @@ npx wrangler deploy
 
 - Real sports event schedule data from TheSportsDB's public v1 Schedule Day endpoint.
 - Sport and date filters, team/competition search, event status, and scores when the provider returns them.
+- Match centre panels with event details, venue, officials, broadcast metadata, provider-supplied lineups and statistics, plus league standings where available.
+- ESPN event IDs and competition metadata are retained for detail lookups; TheSportsDB event details are requested by event ID.
 - Refreshes event information periodically; availability and coverage depend on TheSportsDB.
 - Saved events stored in the browser.
-- Import a user's own M3U/M3U8 playlist and play compatible HLS streams in the browser.
+- Import a user's own M3U/M3U8 playlist and play compatible HLS streams in the browser; MPEG-DASH streams are also supported.
 - Data Saver playback buffer settings.
 - Responsive layout and installable web app shell.
 
@@ -40,8 +42,11 @@ No broadcast streams or third-party IPTV lists are bundled. A user may connect o
 
 - `GET /api/health` — service status.
 - `GET /api/events?date=YYYY-MM-DD&sport=All` — real event data for the selected date and sport.
+- `GET /api/match?source=espn&id=EVENT_ID&league=LEAGUE_PATH` — provider match details for supported ESPN competitions.
+- `GET /api/match?source=tsdb&id=EVENT_ID` — additional event metadata from TheSportsDB.
+- `GET /api/standings?league=LEAGUE_PATH` — standings for supported ESPN competitions.
 - Supported UI sport filters: Football, Basketball, Tennis, Cricket, Motorsport, Rugby, Athletics. The provider may not return events for every sport/date.
 
 ## Deployment
 
-Cloudflare Workers Builds should use the `main` production branch, run `npm run build`, and deploy with `npx wrangler deploy` from the repository root. The Worker backend is defined in `worker.js` and serves the built Vite assets from `dist/`.
+Cloudflare Workers Builds should use the `main` production branch, run `npm run build`, and deploy with `npx wrangler deploy` from the repository root. The match-centre changes are developed on `feature/match-centre`; merge them to `main` after the build verification passes to publish them to the production Worker. The Worker backend is defined in `worker.js` and serves the built Vite assets from `dist/`.

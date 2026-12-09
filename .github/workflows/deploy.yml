@@ -1,7 +1,7 @@
 name: Verify StreamNova build
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/match-centre']
   workflow_dispatch:
 
 permissions:
