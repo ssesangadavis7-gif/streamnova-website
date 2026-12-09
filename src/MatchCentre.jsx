@@ -61,7 +61,14 @@ export default function MatchCentre({ event, onClose }) {
     }
     setStandingsLoading(true);
     setStandingsError('');
-    fetch('/api/standings?league=' + encodeURIComponent(leaguePath), { headers: { accept: 'application/json' } })
+    const standingsSource = source === 'tsdb' ? 'tsdb' : 'espn';
+    const standingsLeague = source === 'tsdb' ? event.providerLeagueId : leaguePath;
+    if (!standingsLeague) {
+      setStandingsError('League standings are not supplied for this event by the current provider.');
+      setStandingsLoading(false);
+      return () => { cancelled = true; };
+    }
+    fetch('/api/standings?source=' + encodeURIComponent(standingsSource) + '&league=' + encodeURIComponent(standingsLeague), { headers: { accept: 'application/json' } })
       .then(async response => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || 'Standings are unavailable.');
