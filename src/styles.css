@@ -33,3 +33,38 @@
 .standings-panel{margin-bottom:12px}.standings-scroll{overflow:auto}.standings-panel table{border-collapse:collapse;width:100%;min-width:460px;font-size:10px}.standings-panel th,.standings-panel td{padding:10px 9px;text-align:left;border-bottom:1px solid var(--line)}.standings-panel th{color:#aaaec1;font-weight:600}.standings-panel td:nth-child(n+3){font-variant-numeric:tabular-nums}
 .match-centre-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 24px;border-top:1px solid var(--line);color:#858ca2;font-size:9px}.match-centre-footer button{background:#302348;border:1px solid #a98bff55;border-radius:7px;padding:8px 14px;color:#fff;font-size:10px}
 @media(max-width:600px){.match-centre-backdrop{padding:8px}.match-centre-dialog{max-height:94vh}.match-centre-header{padding:15px}.match-centre-score{padding:20px 14px;gap:10px}.match-centre-body{padding:14px}.match-info-grid,.match-lineup-grid,.match-stat-grid{grid-template-columns:1fr}.match-centre-tabs{padding:0 8px}.match-centre-tabs button{min-width:78px;padding:12px 6px;font-size:10px}.match-timeline-row{grid-template-columns:48px 1fr}.match-timeline-row small{grid-column:2}.match-centre-footer{padding:12px 14px}}
+
+
+/* StreamNova refreshed broadcast-dashboard finish */
+:root{--accent:#a98aff;--accent-2:#6f54d9;--panel:#111827;--panel-2:#151d2d;--muted:#a0a8bb;--line:#ffffff18}
+body{background:radial-gradient(ellipse at 80% -15%,#242044 0%,#0a0d18 42%,#080a14 100%)}
+.sidebar{background:linear-gradient(180deg,#101426 0%,#0b0f1c 100%);box-shadow:12px 0 38px #0002}
+.brand{font-size:23px;letter-spacing:-.8px}.brand img{filter:drop-shadow(0 0 10px #a98aff66)}
+.sidebar>button{display:flex;align-items:center;gap:10px;transition:background .18s ease,color .18s ease,transform .18s ease}
+.sidebar>button.active{background:linear-gradient(100deg,#4a3473aa,#26213b);box-shadow:inset 3px 0 #b69aff}
+.sidebar>button:hover{transform:translateX(2px)}
+header{box-shadow:0 8px 30px #0002}
+header input:focus,.filter-controls input:focus,.filter-controls select:focus{outline:2px solid #a98aff88;outline-offset:1px}
+.content{max-width:1460px;padding-top:40px}
+.eyebrow{display:inline-flex;align-items:center;gap:9px}.eyebrow:before{content:"";width:20px;height:2px;background:#b69aff;display:inline-block}
+h1{font-size:clamp(30px,4vw,42px);letter-spacing:-1.8px}
+.sub{max-width:760px;line-height:1.7}
+.hero{position:relative;isolation:isolate;min-height:350px;background:linear-gradient(105deg,#141a2c 0%,#211b3d 53%,#382657 100%);box-shadow:0 22px 70px #0003}
+.hero:before{content:"";position:absolute;z-index:-1;inset:0;background:radial-gradient(circle at 78% 45%,#ad8aff44,transparent 27%),linear-gradient(90deg,transparent 45%,#b69aff0a)}
+.hero:after{content:"";position:absolute;z-index:-1;right:7%;bottom:-46%;width:370px;height:370px;border:1px solid #d9c6ff24;border-radius:50%;box-shadow:0 0 0 35px #d9c6ff08,0 0 0 75px #d9c6ff05}
+.hero h2{font-size:clamp(48px,6vw,68px)}
+.orb{position:relative;border:1px solid #e7d7ff77;box-shadow:0 0 0 12px #d6baff0a,0 0 100px #b27eff66}
+.section-head{margin-top:38px}.section-head h2{letter-spacing:-.5px}
+.filter-controls input,.filter-controls select,.sport-pills button{transition:border-color .18s ease,background .18s ease}
+.sport-pills button.chosen{box-shadow:0 0 18px #a98aff22}
+.cards{gap:15px}
+.event-card{background:linear-gradient(145deg,#151c2c,#101522);border-color:#ffffff1b;box-shadow:0 12px 28px #0002;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.event-card:hover{transform:translateY(-3px);border-color:#a98aff66;box-shadow:0 18px 38px #0004}
+.event-top{font-weight:700}.league{font-weight:600;letter-spacing:.2px}
+.teams>div{min-height:28px}.teams strong{font-variant-numeric:tabular-nums}
+.live-status{font-weight:700;box-shadow:0 0 0 1px #ff718622}
+.channels article,.help,.empty,.notice{background:linear-gradient(145deg,#151c2c,#101522);border-color:#ffffff1b}
+.channels article{transition:transform .18s ease,border-color .18s ease}.channels article:hover{transform:translateY(-2px);border-color:#a98aff66}
+.channels button,.event-foot button,.match-centre-footer button{font-weight:700}
+footer{line-height:1.7}
+@media(max-width:600px){.content{padding-top:24px}.hero{min-height:285px}.hero h2{font-size:46px}.orb{width:74px;height:74px}.sidebar{box-shadow:0 8px 25px #0004}.sidebar>button.active{box-shadow:inset 0 -2px #b69aff}}

@@ -3,6 +3,13 @@
   "name": "streamnova-website",
   "main": "worker.js",
   "compatibility_date": "2026-12-07",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "streamnova-db",
+      "database_id": "bdd6f1e7-fe83-4d6b-aa11-f5fbaafaae3f"
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
